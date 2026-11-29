@@ -99,7 +99,11 @@ class DetectionConfig:
 
 @dataclass(frozen=True)
 class SafeTimeConfig:
-    """Safe-time estimation settings (legacy safetime ``Config``; PCM conductance and limit updated)."""
+    """Safe-time estimation settings (legacy safetime ``Config``; PCM conductance and limit updated).
+
+    C, t_out, lf, t_melt and c_water are kept verbatim from legacy step 5 for regression parity
+    (c_water is 4.18e3 there, 4186 in PCMParams).
+    """
 
     t_lim: float = Limits.T_high           # degC, safety limit (headline 8 degC)
     t_out: float = 25.0                    # degC, used when the CSV has no T_out column
@@ -127,9 +131,13 @@ class ImpactAssumptions:
     unit_power_kW: float = 3.0          # ASSUMPTION: electrical power of one cold-room unit (Phase 1 poster)
     duty: float = 0.60                  # ASSUMPTION: compressor duty cycle (Phase 1 poster)
     saving_fraction: float = 0.10       # ASSUMPTION: energy saved by early fault detection (Phase 1 poster)
-    # source: research.md 5a, refs [26],[27] (STEG BT non-residential, excl. tax, in force since 01/05/2022):
-    # 0.333-0.391 TND/kWh above 300 kWh/month; the lower bound is used (conservative).
-    tariff_TND_per_kWh: float = 0.333
+    # source: research.md 5a, refs [26],[27] (STEG BT non-residential, in force since 01/05/2022): 391 millimes/kWh
+    # for the tranche above 500 kWh/month (a 3 kW x 0.60 unit uses about 1300 kWh/month), excl. 19 % VAT
+    # and the 5 + 5 millimes/kWh surtaxes.
+    tariff_TND_per_kWh: float = 0.391
+    # source: research.md 5a, refs [26],[27]: 333 millimes/kWh, tranche 301-500 kWh/month, same exclusions.
+    # Sensitivity lower bound only, not the applicable tariff.
+    tariff_low_TND_per_kWh: float = 0.333
     # source: IEA Emissions Factors 2023 via EPIC Deploy 2026, research.md 5b, ref [30];
     # alternative: IFI 2019 combined margin for efficiency projects, 0.404 kg/kWh, ref [29].
     co2_kg_per_kWh: float = 0.468
