@@ -8,7 +8,8 @@
  * loop) and a staggered-restart relay output.
  *
  * Contract (docs/interfaces.md):
- *   publishes  {prefix}/guardian/data    one CSV row as JSON, every 10 s (and at once on an event)
+ *   publishes  {prefix}/guardian/data    one CSV row as JSON, every 10 s (and at once on an event;
+ *                                        TWIN mode: at most 1/s, see TWIN_DATA_MIN_MS)
  *              {prefix}/guardian/events  one message per event
  *   subscribes {prefix}/twin/sensors     TWIN mode only
  * Serial: CSV "timestamp,T_room,T_evap,T_cond,door_open,current_A,compressor_on,mains_ok,event,T_out".
@@ -22,6 +23,11 @@
 #include <math.h>
 #include <string.h>
 #include "esp_timer.h"
+#if __has_include("esp_random.h")
+#include "esp_random.h"                  // esp_random(), newer ESP-IDF
+#else
+#include "esp_system.h"                  // esp_random(), older ESP-IDF
+#endif
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <PubSubClient.h>
@@ -84,9 +90,15 @@
 #define MQTT_SOCKET_TIMEOUT_S 5   // choice: bounds the one blocking call (MQTT connect)
 #define MQTT_BUFFER_BYTES 512     // choice: data frame is about 260 bytes (PubSubClient default 256)
 #define TWIN_WAIT_LOG_MS 30000    // choice: "waiting for twin" log period in TWIN mode
+// Design choice: in TWIN mode guardian/data goes out at most once per second of real time (a
+// frame that carries an event always goes out). The rules, relay and serial CSV still run on
+// every twin frame. The Python side takes its sampling step from the data (io: median step).
+#define TWIN_DATA_MIN_MS 1000
 
 // ================================ event rules ================================
-#define SETPOINT_C 4.0            // team's sketch: room set point (twin's ROOM.T_set is 3.0)
+// spec: thermostat band 2-4 degC, set point 3 +- 1 (ROOM.T_set); SOURCE.md's 4 is the band's
+// upper edge
+#define SETPOINT_C 3.0
 #define NO_COOLING_MARGIN_C 2.0   // docs/interfaces.md 2.3, AlertConfig.no_cooling_margin_C
 #define NO_COOLING_S 600          // docs/interfaces.md 2.3, AlertConfig.no_cooling_s (10 min)
 #define DOOR_ALARM_S 120          // docs/interfaces.md 2.3, AlertConfig.door_alarm_s (2 min)
@@ -160,6 +172,8 @@ PubSubClient mqtt(net);
 char topicData[64], topicEvents[64], topicTwin[64], clientId[40];
 uint32_t lastWifiTry = 0, lastMqttTry = 0, mqttBackoff = MQTT_BACKOFF_MIN_MS;
 bool mqttWasConnected = false;
+bool dataSentOnce = false;
+uint32_t lastDataAt = 0;           // millis() of the last guardian/data publish
 
 EventState ev = {};
 RelayState relay = {};
@@ -259,6 +273,22 @@ void printCsv(const Sample &s, int compressorOn, const char *events) {
   Serial.println(line);
 }
 
+// Whether this sample goes out on guardian/data.
+//   REAL: always, except before the room probe has given a valid reading (no -127 degC frames).
+//   TWIN: at most once per TWIN_DATA_MIN_MS of real time; a frame with an event always goes out.
+bool dataDue(bool hasEvent) {
+#ifdef SENSOR_MODE_REAL
+  (void)hasEvent;
+  if (lastTemp[0] == DEVICE_DISCONNECTED_C) {
+    logLine("no valid T_room reading yet, guardian/data skipped");
+    return false;
+  }
+  return true;
+#else
+  return hasEvent || !dataSentOnce || millis() - lastDataAt >= TWIN_DATA_MIN_MS;
+#endif
+}
+
 // ================================ event logic ================================
 // Same rules in both modes, on the sample clock s.t_s:
 //   power_cut / power_back  mains_ok edges
@@ -311,7 +341,11 @@ void processSample(const Sample &s) {
   ev.prevDoor = s.door_open;
 
   printCsv(s, compressorOn, events);
-  publishData(s, compressorOn, events);
+  if (dataDue(events[0] != '\0')) {
+    publishData(s, compressorOn, events);
+    dataSentOnce = true;
+    lastDataAt = millis();
+  }
   if (events[0] != '\0') {               // one guardian/events message per event
     char copy[64];
     strncpy(copy, events, sizeof(copy));
@@ -444,6 +478,8 @@ void printAddress(const char *label, const uint8_t *a) {
   logLine(msg);
 }
 
+void readProbes();
+
 void setupProbes() {
   probes.begin();
   const int count = probes.getDeviceCount();
@@ -483,9 +519,10 @@ void setupProbes() {
       logLine(msg);
     }
   }
-  probes.setWaitForConversion(false);                 // non-blocking conversions
-  probes.requestTemperatures();
-  convRequestedAt = millis();
+  probes.setWaitForConversion(true);    // one blocking conversion at boot (<= 750 ms), so the
+  probes.requestTemperatures();         // first frame carries real readings, not -127 degC
+  probes.setWaitForConversion(false);   // non-blocking conversions from now on
+  readProbes();                         // reads, then requests the next conversion
 }
 
 void readProbes() {                    // keeps the last valid value if a read fails
@@ -612,10 +649,10 @@ void setup() {
   snprintf(topicData, sizeof(topicData), "%s/guardian/data", MQTT_PREFIX);
   snprintf(topicEvents, sizeof(topicEvents), "%s/guardian/events", MQTT_PREFIX);
   snprintf(topicTwin, sizeof(topicTwin), "%s/twin/sensors", MQTT_PREFIX);
-  uint8_t mac[6];
-  WiFi.mode(WIFI_STA);
-  WiFi.macAddress(mac);
-  snprintf(clientId, sizeof(clientId), "crg-%s-%02x%02x%02x", ROOM_ID, mac[3], mac[4], mac[5]);
+  WiFi.mode(WIFI_STA);                  // radio on: esp_random() is a true RNG from here on
+  // Random client id, generated once: every simulated Wokwi ESP32 has the same MAC, so a
+  // MAC-based id would collide on the public broker when several instances run.
+  snprintf(clientId, sizeof(clientId), "crg-%s-%08lx", ROOM_ID, (unsigned long)esp_random());
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WIFI_CHANNEL);
   lastWifiTry = millis();

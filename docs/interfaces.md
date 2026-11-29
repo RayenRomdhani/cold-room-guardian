@@ -49,7 +49,7 @@ All payloads are JSON, UTF-8, QoS 0.
 | Topic | Publisher → subscriber | Rate |
 |---|---|---|
 | `{prefix}/twin/sensors` | digital twin → ESP32 (twin mode) | every simulated 10 s |
-| `{prefix}/guardian/data` | ESP32 → dashboard | every 10 s |
+| `{prefix}/guardian/data` | ESP32 → dashboard | every 10 s (twin mode: see 2.2) |
 | `{prefix}/guardian/events` | ESP32 → dashboard, bot | when an event happens |
 | `{prefix}/guardian/alerts` | analytics (Python) → dashboard, bot | when an alert is raised |
 
@@ -71,8 +71,13 @@ Schema: [`schemas/data.json`](schemas/data.json), example: [`examples/data.json`
  "T_cond": 36.99, "door_open": 0, "current_A": 1.23, "compressor_on": 1, "mains_ok": 1, "event": ""}
 ```
 Optional (v1.2): `"T_out"` (°C, ambient probe DS18B20 #4); left out when that probe is missing.
-In twin mode the firmware sends one `guardian/data` frame per `twin/sensors` frame and copies the
-twin's `t` into `timestamp`, so the dashboard sees simulated time (every simulated 10 s).
+In twin mode the firmware copies the twin's `t` into `timestamp`, so the dashboard sees simulated
+time. The event rules, the relay and the serial CSV run on every `twin/sensors` frame. `guardian/data`
+goes out at most once per second of real time (`TWIN_DATA_MIN_MS` = 1000 ms, a design choice), so
+at speed 60 the step is about 60 simulated seconds and not perfectly regular. A frame that carries
+an event always goes out, and `guardian/events` stays immediate. Readers take the sampling step
+from the data (`coldroom.io` uses the median step and splits at gaps longer than 5 times that
+step), never from a fixed 10 s.
 
 ### 2.3 `guardian/events`
 Schema: [`schemas/event.json`](schemas/event.json), example: [`examples/event.json`](examples/event.json).

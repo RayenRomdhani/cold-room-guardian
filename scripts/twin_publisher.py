@@ -19,9 +19,10 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -44,6 +45,8 @@ TOPIC_SUFFIX = "twin/sensors"
 BACKOFF_MIN_S = 1.0
 BACKOFF_MAX_S = 30.0
 KEEPALIVE_S = 60          # choice: paho's default keepalive
+CONNACK_TIMEOUT_S = 10.0  # choice: wait this long for the broker's CONNACK before retrying
+DROP_LOG_S = 10.0         # choice: at most one "messages dropped" warning per 10 s
 
 
 def to_message(row: Mapping) -> dict:
@@ -74,6 +77,24 @@ def twin_rows(args: argparse.Namespace) -> Iterator[dict]:
     return twin.pace(df.to_dict("records"), args.speed, ROOM.dt)
 
 
+class DropLog:
+    """Count messages dropped while disconnected; warn at most once per ``interval_s``."""
+
+    def __init__(self, interval_s: float = DROP_LOG_S,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        """``clock`` is injectable for tests."""
+        self.interval_s, self.clock = interval_s, clock
+        self.pending, self.last = 0, -float("inf")
+
+    def note(self) -> None:
+        """Record one dropped message; log the count if the interval has passed."""
+        self.pending += 1
+        now = self.clock()
+        if now - self.last >= self.interval_s:
+            LOG.warning("MQTT not connected: %d message(s) dropped (QoS 0)", self.pending)
+            self.pending, self.last = 0, now
+
+
 class Broker:
     """paho-mqtt client with a bounded connect-with-backoff and paho's automatic reconnect."""
 
@@ -87,10 +108,14 @@ class Broker:
         self.client.reconnect_delay_set(min_delay=int(BACKOFF_MIN_S), max_delay=int(BACKOFF_MAX_S))
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
+        self._connack = threading.Event()
+        self._accepted = False
 
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
-        """Log the (re)connection."""
-        LOG.info("MQTT connected to %s:%d (%s)", self.host, self.port, reason_code)
+        """Log the (re)connection and release :meth:`connect`."""
+        self._accepted = not reason_code.is_failure
+        self._connack.set()
+        LOG.info("MQTT connect to %s:%d: %s", self.host, self.port, reason_code)
 
     def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
         """Log the loss; paho's network thread reconnects with backoff."""
@@ -105,9 +130,15 @@ class Broker:
         while True:
             attempt += 1
             try:
+                self._connack.clear()
                 self.client.connect(self.host, self.port, keepalive=KEEPALIVE_S)
                 self.client.loop_start()
-                return True
+                # TCP is up; publish only once the broker has accepted the session (on_connect)
+                if self._connack.wait(CONNACK_TIMEOUT_S) and self._accepted:
+                    return True
+                self.client.loop_stop()
+                LOG.warning("MQTT broker %s:%d did not accept the connection within %g s, "
+                            "attempt %d", self.host, self.port, CONNACK_TIMEOUT_S, attempt)
             except (OSError, ValueError) as exc:     # refused, timeout, DNS failure
                 LOG.warning("cannot reach MQTT broker %s:%d (%s), attempt %d",
                             self.host, self.port, exc, attempt)
@@ -133,7 +164,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p.add_argument("--scenario", choices=SCENARIOS, default="power_cut")
     p.add_argument("--pcm", type=float, default=0.0, help="kg of PCM (ice) in the room")
     p.add_argument("--speed", type=float, default=60.0,
-                   help="simulated seconds per real second (60 = 1 min/s; 0 = no pacing)")
+                   help="simulated seconds per real second (60 = 1 min/s; "
+                        "0 = no pacing, --dry-run only)")
     p.add_argument("--twin", choices=("v2", "v1"), default="v2")
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--hours", type=float, default=None, help="simulated duration (twin default)")
@@ -147,7 +179,11 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                    help="give up after this many failed connection attempts (0 = keep trying)")
     p.add_argument("--max-messages", type=int, default=0, help="stop after N messages (0 = all)")
     p.add_argument("--dry-run", action="store_true", help="print JSON lines, no MQTT")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.speed <= 0 and not args.dry_run:
+        p.error("--speed must be > 0 when publishing (unpaced rows would flood the broker); "
+                "--speed 0 is only allowed with --dry-run")
+    return args
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -163,14 +199,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                         args.host, args.port, args.max_retries)
             return 0
         LOG.info("publishing on %s at speed %g", topic, args.speed)
-    sent = 0
+    sent, drops = 0, DropLog()
     try:
         for row in twin_rows(args):
             payload = json.dumps(to_message(row))
             if broker is None:
                 print(payload, flush=True)
             elif not broker.publish(topic, payload):
-                LOG.debug("not connected, message dropped (QoS 0)")
+                drops.note()
             sent += 1
             if args.max_messages and sent >= args.max_messages:
                 break

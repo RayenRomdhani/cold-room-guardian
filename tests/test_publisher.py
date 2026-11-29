@@ -41,8 +41,27 @@ def test_publisher_dry_run_schema(twin: str, capsys: pytest.CaptureFixture[str])
 def test_publisher_broker_down_does_not_crash(caplog: pytest.LogCaptureFixture) -> None:
     """An unreachable broker with ``--max-retries 1`` exits 0 with a warning."""
     with caplog.at_level(logging.WARNING):
-        code = _publisher().main(["--scenario", "power_cut", "--pcm", "3", "--speed", "0",
+        code = _publisher().main(["--scenario", "power_cut", "--pcm", "3", "--speed", "60",
                                   "--host", "127.0.0.1", "--port", "1", "--max-retries", "1",
                                   "--max-messages", "5"])
     assert code == 0
     assert any(r.levelno == logging.WARNING for r in caplog.records)
+
+
+def test_publisher_refuses_unpaced_publishing() -> None:
+    """``--speed 0`` (no pacing) is only allowed with ``--dry-run``: it would flood the broker."""
+    with pytest.raises(SystemExit) as exc:
+        _publisher().main(["--speed", "0", "--host", "127.0.0.1", "--port", "1"])
+    assert exc.value.code == 2
+
+
+def test_drop_warnings_are_rate_limited(caplog: pytest.LogCaptureFixture) -> None:
+    """Dropped messages are logged at WARNING, at most once per interval, with the count."""
+    clock = iter([0.0, 1.0, 2.0, 11.0, 12.0])
+    drops = _publisher().DropLog(interval_s=10.0, clock=lambda: next(clock))
+    with caplog.at_level(logging.WARNING):
+        for _ in range(5):
+            drops.note()
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 2
+    assert "1 message(s)" in warnings[0] and "3 message(s)" in warnings[1]

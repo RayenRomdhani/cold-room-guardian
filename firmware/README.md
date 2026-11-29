@@ -22,7 +22,7 @@ when it was written. It has not been run in Wokwi yet either (see "Manual check"
 |---|---|
 | `cold_room_guardian/cold_room_guardian.ino` | the sketch (paste it as `sketch.ino` in Wokwi) |
 | `diagram.json` | Wokwi circuit: ESP32 DevKitC v4, 4 × DS18B20 + 4.7 kΩ, 2 slide switches, potentiometer, LED + 220 Ω |
-| `libraries.txt` | Wokwi library list: OneWire, DallasTemperature, PubSubClient, ArduinoJson (v7 API) |
+| `libraries.txt` | Wokwi library list: OneWire, DallasTemperature, PubSubClient, ArduinoJson (pinned v7) |
 
 ## Pins
 
@@ -51,8 +51,9 @@ order room, evap, cond, out. A missing 4th probe just leaves `T_out` out.
   - `power_cut` and `power_back`: mains edges.
   - `door_open`: the door opens.
   - `door_alarm`: the door stays open more than 120 s.
-  - `no_cooling`: mains on, compressor off (current ≤ 0.5 A) and T_room > 4 + 2 °C for 600 s.
-    The 4 °C set point is the team's value; the twin's thermostat set point is 3 °C.
+  - `no_cooling`: mains on, compressor off (current ≤ 0.5 A) and T_room > 3 + 2 °C for 600 s.
+    The set point is 3 °C (`ROOM.T_set`, thermostat band 2-4 °C); the 4 °C in the team's sketch
+    is the upper edge of that band.
 - Defrost and `no_cooling`: this mirrors `coldroom.alerts`. A defrost-like state (T_evap more
   than 1 °C above T_room) is excused for at most 30 min (`AlertConfig.defrost_max_min` = 20 min
   defrost + 10 min drip time, both ASSUMPTIONS). A normal defrost raises no alarm. A heater stuck
@@ -66,7 +67,12 @@ order room, evap, cond, out. A missing 4th probe just leaves `T_out` out.
   enables it.
 - Network: the loop is non-blocking (millis). WiFi reconnects every 10 s. MQTT reconnects with a
   backoff that doubles from 1 s to 30 s. The only blocking call is the MQTT connect itself, bounded
-  by a 5 s socket timeout.
+  by a 5 s socket timeout. The MQTT client id is `crg-<ROOM_ID>-<8 random hex digits>`,
+  generated once at boot with `esp_random()`. Every simulated Wokwi ESP32 has the same MAC, so a
+  MAC-based id would collide on the public broker.
+- REAL mode does one blocking DS18B20 conversion at boot, so the first frame has real readings.
+  `guardian/data` is skipped (and the skip logged) while the room probe has never read
+  successfully, so no -127 °C frame goes out.
 
 ## Modes
 
@@ -77,8 +83,11 @@ Set one `#define` at the top of the sketch:
   computes the AC RMS over 200 ms for an SCT-013-005 (5 A gives 1 V).
 - `SENSOR_MODE_TWIN`: ignores the local sensors and subscribes to `{prefix}/twin/sensors`. Each
   twin frame (one per simulated 10 s) runs the event rules and the relay on the twin's clock, and
-  is republished as `guardian/data`. At speed 60 that is 6 frames per second, and the 120 s door
-  alarm comes after 2 real seconds.
+  feeds the serial CSV. At speed 60 that is 6 frames per second, and the 120 s door alarm comes
+  after 2 real seconds. `guardian/data` goes out at most once per second of real time
+  (`TWIN_DATA_MIN_MS`, a design choice), but a frame that carries an event always goes out, and
+  `guardian/events` is immediate. The Python analysis takes its sampling step from the data, so
+  the coarser step (60 simulated s at speed 60) is fine.
 
 ### Run TWIN mode with the publisher
 
@@ -102,7 +111,10 @@ Set one `#define` at the top of the sketch:
 - **SCT-013 bias:** a 2 × 10 kΩ divider from 3V3 to GND sets the mid-rail bias, with a 10 µF
   capacitor to GND. One clamp lead goes to the bias point, the other to GPIO34. Use the
   voltage-output version (SCT-013-005, built-in burden). Clamp it around **one** conductor of the
-  compressor line, never around the whole cable.
+  compressor line, never around the whole cable. At 5 A rms the peak is 1.41 V above the 1.65 V
+  bias, about 3.06 V. That is close to the top of the ESP32 ADC's calibrated range at 11 dB
+  attenuation, so readings near 5 A are unreliable. Use a larger-rated clamp, or accept a lower
+  full scale, if the compressor runs near 5 A.
 - **Mains sense:** a certified 5 V USB charger plugged into the room's circuit, with a divider to
   GPIO16 (for example 10 kΩ over 20 kΩ gives 3.3 V from 5 V). No 230 V ever reaches the board.
   The ESP32 needs its own backup supply (power bank or battery) to report a power cut.
@@ -132,12 +144,21 @@ Not done yet. The steps below have not been carried out, and no result is claime
    `door_alarm` appears.
 6. Flip `sw_mains` to 0: `power_cut` at once, and the LED goes off. Flip it back: `power_back`.
    The LED comes back after max(60 s since the return, 180 s since the cut).
-7. Set `t_room` to 7 °C (above 4 + 2), `t_evap` below `t_room` + 1, and `pot_current` to 0 with
+7. Set `t_room` to 6 °C (above 3 + 2), `t_evap` below `t_room` + 1, and `pot_current` to 0 with
    mains on. `no_cooling` appears after 600 s. Then set `t_evap` above `t_room` + 1 (heater-on
    state). `no_cooling` comes only after 30 + 10 min.
 8. Network: `# MQTT connected` appears. From a PC, run
    `mosquitto_sub -h broker.hivemq.com -t 'coldroom/7ara/guardian/#' -v` and check the data and
    event JSON. Each payload should validate against `docs/schemas/data.json` / `event.json`.
-9. TWIN mode as described above.
+9. TWIN mode as described above. Check that `guardian/data` arrives about once per second,
+   while the CSV shows every twin frame.
+10. Unverified details to confirm while doing the steps above (written without Wokwi access):
+    - which side of each slide switch gives 1 (`sw_door`, `sw_mains`; pin 1 is wired to 3V3,
+      pin 3 to GND);
+    - how the `deviceID` attribute of `wokwi-ds18b20` maps to the ROM serial, i.e. whether
+      deviceID 1-4 really gives the order room, evap, cond, out (step 3);
+    - the ESP32 DevKitC v4 pin names used in `diagram.json` (`GND.1`, `GND.2`, `3V3`, numeric
+      GPIOs). A wrong name shows as an unconnected wire;
+    - that two Wokwi instances get different MQTT client ids (`esp_random()` in the simulator).
 
 Screenshot: `TODO (team): firmware/wokwi_check.png`

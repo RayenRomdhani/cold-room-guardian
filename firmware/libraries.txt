@@ -1,7 +1,7 @@
 # Wokwi Library List
 # See https://docs.wokwi.com/guides/libraries
 
-OneWire
-DallasTemperature
-PubSubClient
-ArduinoJson
+OneWire@2.3.8
+DallasTemperature@3.9.0
+PubSubClient@2.8
+ArduinoJson@7.2.0
