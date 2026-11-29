@@ -23,16 +23,21 @@ COLUMNS = ("timestamp", "t_s", "T_room", "T_evap", "T_cond", "compressor_on", "c
            "T_pcm", "melt_frac", "T_room_true")
 
 
-def pcm_state(H: float, m: float, pcm: PCMParams = PCM) -> tuple[float, float]:
+def pcm_state(H, m: float, pcm: PCMParams = PCM):
     """Enthalpy method: return (T_pcm, melted fraction) for enthalpy ``H`` of ``m`` kg of ice.
 
-    ``H = 0`` is ice at exactly the melting point (fully frozen).
+    ``H = 0`` is ice at exactly the melting point (fully frozen). ``H`` may be a float (floats are
+    returned) or a numpy array (arrays of the same shape are returned).
     """
-    if H < 0:                                    # solid, sub-cooled
-        return H / (m * pcm.c_ice), 0.0
-    if H <= m * pcm.Lf:                          # melting plateau
-        return pcm.T_melt, H / (m * pcm.Lf)
-    return (H - m * pcm.Lf) / (m * pcm.c_water), 1.0   # liquid, warming up
+    h = np.asarray(H, dtype=float)
+    solid, liquid = h < 0, h > m * pcm.Lf
+    T = np.where(solid, h / (m * pcm.c_ice),                     # solid, sub-cooled
+                 np.where(liquid, (h - m * pcm.Lf) / (m * pcm.c_water),   # liquid, warming up
+                          pcm.T_melt))                           # melting plateau
+    frac = np.where(solid, 0.0, np.where(liquid, 1.0, h / (m * pcm.Lf)))
+    if h.ndim == 0:
+        return float(T), float(frac)
+    return T, frac
 
 
 def theory_cycle(room: RoomParams = ROOM) -> dict[str, float]:
@@ -46,10 +51,10 @@ def theory_cycle(room: RoomParams = ROOM) -> dict[str, float]:
             "duty_ratio": room.UA * (room.T_out - room.T_set) / room.Qc}
 
 
-def _steps(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | None,
-           cut_h: float | None, seed: int, room: RoomParams, faults: FaultParams,
-           pcm: PCMParams) -> Iterator[dict]:
-    """Run the simulation and yield one row dict per time step."""
+def resolve_run(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | None,
+                cut_h: float | None, faults: FaultParams = FAULTS,
+                pcm: PCMParams = PCM) -> tuple[float, float, float]:
+    """Validate the arguments and fill the defaults; return (hours, onset_h, cut_h)."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unknown scenario '{scenario}', choose from {SCENARIOS}")
     if pcm_kg < 0:
@@ -60,7 +65,33 @@ def _steps(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | N
     cut_h = ref.cut_h if cut_h is None else cut_h
     if scenario != "normal" and onset_h >= hours:
         raise ValueError("onset_h must be smaller than the simulated duration")
+    return hours, onset_h, cut_h
 
+
+def schedule(scenario: str, t, onset: float, cut_h: float, faults: FaultParams = FAULTS):
+    """Return (fault active, power cut, door open) at time(s) ``t`` (s); fault onset in s."""
+    active = (scenario != "normal") & (t >= onset)
+    cut = (scenario == "power_cut") & (onset <= t) & (t < onset + cut_h * 3600)
+    door = (scenario == "door_open") & (onset <= t) & (t < onset + faults.door_min * 60)
+    return active, cut, door
+
+
+def event_name(cut: bool, prev_cut: bool, door: bool, prev_door: bool) -> str:
+    """Event label of a step: ``power_cut``, ``power_back``, ``door_open`` on their first row."""
+    if cut and not prev_cut:
+        return "power_cut"
+    if prev_cut and not cut:
+        return "power_back"
+    if door and not prev_door:
+        return "door_open"
+    return ""
+
+
+def _steps(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | None,
+           cut_h: float | None, seed: int, room: RoomParams, faults: FaultParams,
+           pcm: PCMParams) -> Iterator[dict]:
+    """Run the simulation and yield one row dict per time step."""
+    hours, onset_h, cut_h = resolve_run(scenario, pcm_kg, hours, onset_h, cut_h, faults, pcm)
     dt = room.dt
     rng = np.random.default_rng(seed)
     onset = onset_h * 3600
@@ -71,9 +102,7 @@ def _steps(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | N
     prev_cut = prev_door = False
     for k in range(int(hours * 3600 / dt)):
         t = k * dt
-        active = scenario != "normal" and t >= onset
-        cut = scenario == "power_cut" and onset <= t < onset + cut_h * 3600
-        door = scenario == "door_open" and onset <= t < onset + faults.door_min * 60
+        active, cut, door = schedule(scenario, t, onset, cut_h, faults)
 
         # thermostat (hysteresis on the true temperature); a power cut forces s = 0
         if T > room.T_set + room.band:
@@ -109,13 +138,7 @@ def _steps(scenario: str, pcm_kg: float, hours: float | None, onset_h: float | N
         Te += ((room.TE_ON + faults.leak_evap_rise * loss if s else T) - Te) * dt / room.TAU_E
         Tc += ((room.TC_ON + cond_off if s else room.T_out + 2.0) - Tc) * dt / room.TAU_C
 
-        event = ""
-        if cut and not prev_cut:
-            event = "power_cut"
-        elif prev_cut and not cut:
-            event = "power_back"
-        elif door and not prev_door:
-            event = "door_open"
+        event = event_name(cut, prev_cut, door, prev_door)
         prev_cut, prev_door = cut, door
 
         yield {

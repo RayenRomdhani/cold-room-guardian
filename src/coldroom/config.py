@@ -145,10 +145,93 @@ class ImpactAssumptions:
     hours_per_year: float = 8760.0      # source: 365 x 24 h
 
 
+@dataclass(frozen=True)
+class TwinFeatures:
+    """Physics switches of the v2 twin (each one can be turned off for the ablation table)."""
+
+    two_node: bool = True          # air node + product node instead of one lumped room
+    cop_power: bool = True         # electrical power from a Carnot-fraction COP
+    summer_ambient: bool = True    # daily sinusoidal Tunis summer ambient instead of 25 degC
+    defrost: bool = True           # timer defrost with heater, compressor forced off
+    quantise: bool = True          # DS18B20 0.0625 degC steps on measured temperatures
+    anti_short_cycle: bool = True  # minimum OFF time before the compressor may restart
+
+    @classmethod
+    def v1(cls) -> "TwinFeatures":
+        """All switches off: the v2 equations reduce to the team's v1 twin."""
+        return cls(False, False, False, False, False, False)
+
+
+@dataclass(frozen=True)
+class V2Params:
+    """Parameters of the v2 twin physics (only used when the matching TwinFeatures flag is on)."""
+
+    # ASSUMPTION: no published air/product split for a walk-in room was found (research.md 1b gap).
+    # Room volume from the envelope implied by UA: A = UA/U = 15/0.227 = 66 m2 (research.md 1a,
+    # refs [1],[3], computed), taken as a cube: V = (66/6)^1.5 = 36.5 m3. Air at 3 degC:
+    # 36.5 m3 x 1.278 kg/m3 x 1006 J/kg/K = 47 kJ/K. Interior surfaces in fast contact with the air
+    # (h_i A = 9.3 x 66 = 614 W/K, time constant ~3 min): 0.5 mm steel inner panel skins,
+    # 66 m2 x 0.5 mm x 7850 kg/m3 x 460 J/kg/K = 119 kJ/K (standard steel properties; 0.5 mm skin
+    # is an ASSUMPTION within the usual 0.4-0.6 mm). Sum 166 kJ/K. Consistent in order of magnitude
+    # with the ~2 h empty-room autonomy of the vendor walk-in [6], which needs a heat capacity well
+    # above that of the air alone.
+    C_air: float = 166e3      # J/K
+    # ASSUMPTION: remainder of the team's calibrated C = 400 kJ/K (about 67 kg of food at
+    # 3.5 kJ/kg/K, a light load).
+    C_prod: float = 400e3 - 166e3   # J/K
+    # ASSUMPTION: inside surface coefficient h_i = 9.3 W/m2/K (source: research.md 1a, ref [1],
+    # citing ASHRAE 2021) times an exposed product/crate area of 3 m2 (ASSUMPTION: ~7 crates of
+    # 10 kg). Product time constant C_prod/h_ap = 2.3 h ("a few hours").
+    h_ap: float = 9.3 * 3.0   # W/K
+    # source: research.md 4, Danfoss datasheets [23],[24] at Te = -10 degC, Tc = 45 degC
+    # (Carnot COP 263.15/55 = 4.78): COP 795/540 = 1.47 -> 0.308 [23]; 945/555 = 1.70 -> 0.356 [24];
+    # mean 0.33 (computed).
+    eta_carnot: float = 0.33
+    # source: IEC 60038 nominal low-voltage supply 230 V; Danfoss datasheets [23],[24] rated
+    # 220-240 V 50 Hz.
+    V_supply: float = 230.0   # V
+    # source: research.md 4, refs [23],[24] (computed, assuming the running current is quoted at
+    # 230 V): PF = P_in / (V I) = 540/(230 x 3.37) = 0.70 [23]; 555/(230 x 2.76) = 0.87 [24];
+    # mean 0.79.
+    PF: float = 0.79
+    # source: WMO Climatological Standard Normals 1991-2020, station TUNIS_CARTHAGE (WMO 60715),
+    # NCEI accession 0253808, file TunisCarthage_60715.csv: August (warmest month) mean daily
+    # max 34.5 degC, mean daily min 22.9 degC, daily mean 28.7 degC. T_out_mean = (34.5 + 22.9)/2.
+    # ASSUMPTION: the room and its condenser sit in an unconditioned back room / kitchen yard, so
+    # the ambient equals the outdoor shade temperature (no building damping, no kitchen heat gains).
+    T_out_mean: float = 28.7  # degC
+    # source: same WMO normals, amplitude = (34.5 - 22.9)/2 = 5.8 K.
+    T_out_amp: float = 5.8    # K
+    # ASSUMPTION: daily maximum in mid-afternoon (15:00 local); the normals give no hour.
+    T_out_peak_h: float = 15.0  # h
+    # ASSUMPTION: trade-press guidance (not peer reviewed, not in research.md) gives 2-6 timer
+    # defrosts per day, 4 for high ambient humidity; 4/day chosen for a Tunisian summer.
+    defrost_per_day: int = 4
+    # ASSUMPTION: 20 min per defrost; trade press quotes 30-45 min mainly for freezers, a +3 degC
+    # chiller coil clears faster.
+    defrost_min: float = 20.0  # min
+    # ASSUMPTION: 400 W electric heater (electrical power) for a ~0.7 kW evaporator.
+    defrost_W: float = 400.0   # W
+    # ASSUMPTION: half of the heater energy reaches the air node during defrost; the rest melts the
+    # frost (drained as water; the latent load that formed it is not modelled either) or stays in
+    # the coil metal. Evaporator fans are normally stopped during defrost.
+    defrost_air_frac: float = 0.5
+    # ASSUMPTION: first defrost at 02:00, then every 24/defrost_per_day h (02, 08, 14, 20 h).
+    defrost_first_h: float = 2.0  # h
+    # ASSUMPTION: evaporator probe target during defrost = typical termination thermostat setting.
+    defrost_end_C: float = 10.0   # degC
+    # source: Maxim Integrated DS18B20 datasheet, 12-bit resolution = 0.0625 degC.
+    ds18b20_step: float = 0.0625  # degC
+    # ASSUMPTION: 3 min anti-short-cycle (minimum OFF) delay, the usual default of commercial
+    # refrigeration controllers; protects the compressor from restarting against high head pressure.
+    min_off_s: float = 180.0      # s
+
+
 ROOM = RoomParams()
 FAULTS = FaultParams()
 PCM = PCMParams()
 LIMITS = Limits()
+V2_PARAMS = V2Params()
 
 SCENARIOS = ("normal", "fouled_condenser", "refrigerant_leak", "door_open", "power_cut")
 
