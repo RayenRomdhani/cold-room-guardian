@@ -13,8 +13,8 @@ All constants are `#define`s at the top of the sketch. Each one names its source
 ASSUMPTION or choice. The sketch holds no secrets. `Wokwi-GUEST` is the public Wokwi simulator
 network (empty password), and the broker is the public demo broker of the contract.
 
-**Status: the sketch is not compile-checked.** No `arduino-cli` and no ESP32 core were available
-when it was written. It has not been run in Wokwi yet either (see "Manual check" below).
+**Status: compiled and run in Wokwi (30 Nov 2026), REAL mode.** See "Wokwi run, 30 Nov" below
+for what was checked and what is still open.
 
 ## Files
 
@@ -128,9 +128,28 @@ Set one `#define` at the top of the sketch:
 - **Safety:** a qualified electrician does any work inside the electrical panel or on the
   compressor circuit. The prototype is a monitor; it does not replace the room's own controls.
 
-## Manual check (Wokwi), to be done by the team
+## Wokwi run, 30 Nov 2026
 
-Not done yet. The steps below have not been carried out, and no result is claimed.
+A new Wokwi ESP32 project was loaded with this sketch (the same code with its comments stripped,
+to paste it faster), `diagram.json` and the four libraries (latest versions from the Wokwi library
+manager), and started in REAL mode. Observed:
+
+- the build succeeds (a first attempt without OneWire failed with `OneWire.h: No such file`, which
+  is why `libraries.txt` lists it explicitly);
+- boot log: `# 4 DS18B20 found on GPIO4`, then the addresses in the order `T_room`, `T_evap`,
+  `T_cond`, `T_out` (deviceID 1-4 map to ROM serials ...01 to ...04, so the automatic order is
+  right);
+- `# MQTT connected` to broker.hivemq.com (one drop and automatic reconnect seen);
+- first CSV row: `10,3.000,-8.000,37.000,1,0.000,0,1,,28.688`: seconds since boot (NTP not yet
+  synced), the four probe values from `diagram.json` (28.7 °C read as 28.688, the DS18B20
+  0.0625 °C step), `mains_ok` 1, and `door_open` 1 because `sw_door` starts on its 3V3 side.
+  **Before a demo, flip `sw_door` once so the door reads closed.**
+- The simulator ran at about 40-100 % of real time.
+
+Screenshot: `docs/figures/wokwi_run.jpg`. Steps 3-9 below (sliders, events, no_cooling, MQTT
+payloads, TWIN mode) were not yet exercised.
+
+## Manual check (Wokwi), remaining steps
 
 1. Open https://wokwi.com/projects/481942461544158209 (or a copy). Replace `sketch.ino` with
    `cold_room_guardian/cold_room_guardian.ino`, `diagram.json` with `diagram.json`, and add
@@ -164,4 +183,4 @@ Not done yet. The steps below have not been carried out, and no result is claime
       GPIOs). A wrong name shows as an unconnected wire;
     - that two Wokwi instances get different MQTT client ids (`esp_random()` in the simulator).
 
-Screenshot: `TODO (team): firmware/wokwi_check.png`
+Screenshot of the boot and first row: `docs/figures/wokwi_run.jpg`.
