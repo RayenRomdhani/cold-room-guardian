@@ -24,7 +24,7 @@ Inputs to state in any report: ``C`` (room thermal capacity), ``T_out`` (column 
 from __future__ import annotations
 
 import warnings
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -253,6 +253,45 @@ def method1(x: np.ndarray, y: np.ndarray, cfg: SafeTimeConfig) -> tuple[float, f
     return t, float(T0), float(slope)
 
 
+def room_steps(T0: float, tau: float, T_out: float, cfg: SafeTimeConfig, m_ice: float,
+               hp: float) -> Iterator[tuple[float, float]]:
+    """Room trajectory of the M2/M3 model: ``(t s, T_room)`` every ``sim_dt`` from ``(0, T0)``.
+
+    Room (C, UA = C/tau) + ice/water (hp = room-PCM conductance, ice fully frozen at ``t_melt``
+    at t = 0). Without ice (``m_ice <= 0`` or ``hp <= 0``) it is the plain first-order warming.
+    Stops after ``max_sim_h``.
+    """
+    UA, dt = cfg.C / tau, cfg.sim_dt
+    ice = m_ice > 0 and hp > 0
+    Qm, mcw = m_ice * cfg.lf, m_ice * cfg.c_water
+    T, Tp, frac, t = T0, cfg.t_melt, 0.0, 0.0
+    yield t, T
+    while t < cfg.max_sim_h * 3600:
+        q = 0.0
+        if ice:
+            q = max(hp * (T - Tp), 0.0)
+            if frac < 1.0:
+                frac += q * dt / Qm                   # melting: PCM stays at T_melt
+            else:
+                Tp += q * dt / mcw                    # melted: the water warms up
+        T = T + (UA * (T_out - T) - q) * dt / cfg.C
+        t = t + dt
+        yield t, T
+
+
+def first_crossing(steps: Iterable[tuple[float, float]], t_lim: float) -> float:
+    """Seconds at which a ``(t, T)`` trajectory first reaches ``t_lim`` (linear in the step), else inf."""
+    it = iter(steps)
+    t_prev, T_prev = next(it)
+    if T_prev >= t_lim:
+        return 0.0
+    for t, T in it:
+        if T >= t_lim:
+            return t_prev + (t - t_prev) * (t_lim - T_prev) / (T - T_prev)
+        t_prev, T_prev = t, T
+    return np.inf
+
+
 def forward_time(T0: float, tau: float, T_out: float, cfg: SafeTimeConfig, m_ice: float, hp: float) -> float:
     """Seconds until the room reaches T_lim. Room (C, UA = C/tau) + ice/water (hp = room-PCM conductance)."""
     if T0 >= cfg.t_lim:
@@ -261,20 +300,19 @@ def forward_time(T0: float, tau: float, T_out: float, cfg: SafeTimeConfig, m_ice
         return np.inf
     if m_ice <= 0 or hp <= 0:
         return float(tau * np.log((T_out - T0) / (T_out - cfg.t_lim)))
-    UA, dt = cfg.C / tau, cfg.sim_dt
-    Qm, mcw = m_ice * cfg.lf, m_ice * cfg.c_water
-    T, Tp, frac, t = T0, cfg.t_melt, 0.0, 0.0
-    while t < cfg.max_sim_h * 3600:
-        q = max(hp * (T - Tp), 0.0)
-        if frac < 1.0:
-            frac += q * dt / Qm                       # melting: PCM stays at T_melt
-        else:
-            Tp += q * dt / mcw                        # melted: the water warms up
-        Tn = T + (UA * (T_out - T) - q) * dt / cfg.C
-        if Tn >= cfg.t_lim:
-            return t + dt * (cfg.t_lim - T) / (Tn - T)
-        T, t = Tn, t + dt
-    return np.inf
+    return first_crossing(room_steps(T0, tau, T_out, cfg, m_ice, hp), cfg.t_lim)
+
+
+def band_corners(tau: float, se: float, hp: float, m_ice: float,
+                 cfg: SafeTimeConfig) -> list[tuple[float, float]]:
+    """``(tau, hp)`` corners of the M2 band: ``tau +- tau_band_k se`` x ``hp (1 +- ua_pcm_unc)``.
+
+    The hp corners are used only with ice; no corners (empty list) when ``se`` is not finite.
+    """
+    if not np.isfinite(se):
+        return []
+    return [(tau * (1 + k * cfg.tau_band_k * se / tau), hp * (1 + u * cfg.ua_pcm_unc))
+            for k in (-1, 1) for u in ((-1, 1) if m_ice > 0 else (0,))]
 
 
 def fit_hp(x: np.ndarray, y: np.ndarray, tau: float, T_out: float, cfg: SafeTimeConfig,
@@ -314,18 +352,19 @@ def measured_safe_time(df: pd.DataFrame, t_c: float, t_end: float, t_lim: float)
     return None if len(hit) == 0 else float(seg.t.to_numpy()[hit[0]] - t_c)
 
 
-def true_safe_time(raw: pd.DataFrame, t_lim: float) -> float:
-    """Noise-free minutes from the cut (first ``mains_ok == 0``) until ``T_room_true`` reaches t_lim.
+def true_safe_time(raw: pd.DataFrame, t_lim: float, col: str = "T_room_true") -> float:
+    """Noise-free minutes from the cut (first ``mains_ok == 0``) until ``col`` reaches t_lim.
 
-    For twin frames (columns ``t_s``, ``mains_ok``, ``T_room_true``); NaN if there is no cut or
-    the limit is never reached. Uses ``>=`` t_lim (the legacy simulator truth uses ``>``).
+    For twin frames (columns ``t_s``, ``mains_ok`` and ``col``: ``T_room_true`` for the air,
+    ``T_prod_true`` for the product of the v2 twin); NaN if there is no cut or the limit is
+    never reached. Uses ``>=`` t_lim (the legacy simulator truth uses ``>``).
     """
     t = raw.t_s.to_numpy(float)
     cut = np.flatnonzero(raw.mains_ok.to_numpy() == 0)
     if not len(cut):
         return np.nan
     t_c = t[cut[0]]
-    hit = np.flatnonzero((t >= t_c) & (raw.T_room_true.to_numpy() >= t_lim))
+    hit = np.flatnonzero((t >= t_c) & (raw[col].to_numpy() >= t_lim))
     return float((t[hit[0]] - t_c) / 60.0) if len(hit) else np.nan
 
 
@@ -344,9 +383,8 @@ def _estimate(df: pd.DataFrame, t_c: float, t_end: float, m_ice: float, tau_info
     t1, T0, slope = method1(x, y, cfg)
     hp_assumed = cfg.ua_pcm_kg * m_ice
     t2 = forward_time(T0, tau, T_out, cfg, m_ice, hp_assumed)
-    corners = [forward_time(T0, tau * (1 + k * cfg.tau_band_k * se / tau), T_out, cfg, m_ice,
-                            hp_assumed * (1 + u * cfg.ua_pcm_unc))
-               for k in (-1, 1) for u in ((-1, 1) if m_ice > 0 else (0,))] if np.isfinite(se) else [np.nan]
+    corners = [forward_time(T0, tc, T_out, cfg, m_ice, hc)
+               for tc, hc in band_corners(tau, se, hp_assumed, m_ice, cfg)] or [np.nan]
     if m_ice > 0:
         hp_hat, T0_fit = fit_hp(x, y, tau, T_out, cfg, m_ice)
     else:
@@ -399,15 +437,27 @@ def forecast(df: pd.DataFrame, t_cut_s: float, m_ice: float, tau_info: Mapping |
           gap in the window, or ``t_cut_s`` after the last row; all values NaN;
         - ``"no_tau"``: no usable tau; all values NaN.
     """
+    est, status = live_estimate(df, t_cut_s, m_ice, tau_info, cfg)
+    if est is None:
+        return _nan_forecast(status)
+    return {**{k: float(est[k]) for k in FORECAST_KEYS}, "status": status}
+
+
+def live_estimate(df: pd.DataFrame, t_cut_s: float, m_ice: float, tau_info: Mapping | None,
+                  cfg: SafeTimeConfig) -> tuple[dict | None, str]:
+    """``(estimates, status)`` behind :func:`forecast`; estimates is None when every value is NaN.
+
+    The estimates dict also holds ``T_out_C`` (ambient used) and ``slope_C_per_s`` (M1 rate).
+    Window, cut-end handling and the statuses are those documented in :func:`forecast`.
+    """
     t_end, restored = _cut_end(df, t_cut_s)
     status = "power_back" if restored and t_end < t_cut_s + cfg.window_min * 60.0 else "ok"
     if tau_info is None or not np.isfinite(tau_info.get("tau", np.nan)):
-        return _nan_forecast("no_tau")
+        return None, "no_tau"
     try:
-        est = _estimate(df, t_cut_s, t_end if restored else np.inf, m_ice, tau_info, cfg)
+        return _estimate(df, t_cut_s, t_end if restored else np.inf, m_ice, tau_info, cfg), status
     except ValueError:
-        return _nan_forecast("insufficient_data" if status == "ok" else status)
-    return {**{k: float(est[k]) for k in FORECAST_KEYS}, "status": status}
+        return None, "insufficient_data" if status == "ok" else status
 
 
 def _nan_forecast(status: str) -> dict:
