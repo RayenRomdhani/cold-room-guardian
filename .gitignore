@@ -1,0 +1,19 @@
+# secrets
+.env
+
+# working notes and raw team inputs (not part of the deliverable)
+.work/
+_incoming/
+.superpowers/
+.worktrees/
+
+# generated
+data/generated/
+.ipynb_checkpoints/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
