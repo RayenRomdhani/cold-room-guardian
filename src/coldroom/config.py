@@ -145,6 +145,11 @@ class SafeTimeConfig:
     gap_factor: float = 5.0
     sim_dt: float = 5.0                    # s, step of the forward model
     max_sim_h: float = 16.0                # forward model gives up after this long (estimate = inf)
+    t_out_pre_s: float = 600.0             # s, pre-cut part of the T_out median window (legacy step 5)
+    hp_max_factor: float = 6.0             # M3 hp search up to this x ua_pcm_kg x m_ice (legacy step 5)
+    hp_max_floor: float = 20.0             # W/K, lower bound of the M3 hp search range (legacy step 5)
+    hp_grid_n: int = 241                   # M3 coarse grid points (legacy step 5)
+    hp_fine_n: int = 81                    # M3 fine grid points around the coarse best (legacy step 5)
 
 
 @dataclass(frozen=True)

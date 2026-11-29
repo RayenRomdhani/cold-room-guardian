@@ -103,7 +103,8 @@ def test_forecast_live_window_only(twin_tau: dict) -> None:
     t_c, _, _ = safetime.find_cut(live, cfg)
     got = safetime.forecast(live, t_c, 3.0, twin_tau, cfg)
     assert set(got) == {"M1_min", "M2_min", "M2_lo_min", "M2_hi_min", "M3_min", "Mc_min", "T0_C",
-                        "hp_hat_W_per_K"}
+                        "hp_hat_W_per_K", "status"}
+    assert got["status"] == "ok"
     assert np.isfinite(got["Mc_min"])
     assert got["Mc_min"] == min(got["M2_min"], got["M3_min"])
     assert got["M2_lo_min"] <= got["M2_min"] <= got["M2_hi_min"]
@@ -111,6 +112,73 @@ def test_forecast_live_window_only(twin_tau: dict) -> None:
     assert safetime.forecast(full, t_c, 3.0, twin_tau, cfg) == got
 
 
+def _cut_start(raw: pd.DataFrame) -> float:
+    """Time of the first twin row without mains power."""
+    return float(raw.t_s[raw.mains_ok == 0].iloc[0])
+
+
+def _all_nan(got: dict) -> bool:
+    return all(math.isnan(got[k]) for k in safetime.FORECAST_KEYS)
+
+
+@pytest.mark.parametrize("n_after", [1, 2])
+def test_forecast_too_few_samples_returns_nan(twin_tau: dict, n_after: int) -> None:
+    cfg = SafeTimeConfig()
+    raw = simulate("power_cut", pcm_kg=3.0, seed=1)
+    t_cut = _cut_start(raw)
+    dt = float(raw.t_s.diff().median())
+    live = safetime.load(raw[raw.t_s <= t_cut + (n_after - 1) * dt], cfg)
+    assert int((live.t >= live.t.iloc[-1] - (n_after - 1) * dt).sum()) == n_after
+    got = safetime.forecast(live, t_cut, 3.0, twin_tau, cfg)
+    assert got["status"] == "insufficient_data" and _all_nan(got)
+
+
+def test_forecast_cut_after_last_row_and_gap(twin_tau: dict) -> None:
+    cfg = SafeTimeConfig()
+    raw = simulate("power_cut", pcm_kg=3.0, seed=1)
+    t_cut = _cut_start(raw)
+    live = safetime.load(raw[raw.t_s <= t_cut + 600.0], cfg)
+    late = safetime.forecast(live, float(live.t.iloc[-1]) + 60.0, 3.0, twin_tau, cfg)
+    assert late["status"] == "insufficient_data" and _all_nan(late)
+    gap = raw[(raw.t_s <= t_cut + 600.0) & ~raw.t_s.between(t_cut + 120.0, t_cut + 300.0)]
+    got = safetime.forecast(safetime.load(gap, cfg), t_cut, 3.0, twin_tau, cfg)
+    assert got["status"] == "insufficient_data" and _all_nan(got)
+
+
+def test_forecast_power_back_inside_window(twin_tau: dict) -> None:
+    cfg = SafeTimeConfig()
+    raw = simulate("power_cut", pcm_kg=3.0, seed=1, cut_h=0.05)         # power back after 3 min
+    t_cut = _cut_start(raw)
+    t_back = float(raw.t_s[(raw.t_s > t_cut) & (raw.mains_ok == 1)].iloc[0])
+    assert t_back - t_cut == pytest.approx(180.0)
+    got = safetime.forecast(safetime.load(raw[raw.t_s <= t_cut + 600.0], cfg), t_cut, 3.0, twin_tau, cfg)
+    before = safetime.forecast(safetime.load(raw[raw.t_s < t_back], cfg), t_cut, 3.0, twin_tau, cfg)
+    assert got["status"] == "power_back" and before["status"] == "ok"
+    assert {k: got[k] for k in safetime.FORECAST_KEYS} == {k: before[k] for k in safetime.FORECAST_KEYS}
+    short = safetime.load(raw[raw.t_s <= t_cut + 600.0], cfg)
+    short.loc[short.t >= short.t[short.power_ok == 0].iloc[0] + 30.0, "power_ok"] = 1   # back after 30 s
+    got = safetime.forecast(short, t_cut, 3.0, twin_tau, cfg)
+    assert got["status"] == "power_back" and _all_nan(got)
+
+
+def test_forecast_without_cycle_tau(twin_tau: dict) -> None:
+    cfg = SafeTimeConfig()
+    past = simulate("power_cut", pcm_kg=0.0, seed=2)
+    no_cycles = safetime.load(past[past.t_s >= _cut_start(past) - 60.0], cfg)   # no cycle before the cut
+    tau_cut = safetime.estimate_tau(no_cycles, cfg)
+    assert tau_cut["source"] == "cut" and math.isnan(tau_cut["tau_cycles"])
+    raw = simulate("power_cut", pcm_kg=3.0, seed=1)
+    t_cut = _cut_start(raw)
+    live = safetime.load(raw[raw.t_s <= t_cut + 600.0], cfg)
+    got = safetime.forecast(live, t_cut, 3.0, tau_cut, cfg)
+    assert got["status"] == "ok" and np.isfinite([got["Mc_min"], got["M2_lo_min"], got["M2_hi_min"]]).all()
+    no_se = safetime.forecast(live, t_cut, 3.0, {"tau": twin_tau["tau"], "se": np.nan}, cfg)
+    assert np.isfinite(no_se["Mc_min"]) and math.isnan(no_se["M2_lo_min"]) and math.isnan(no_se["M2_hi_min"])
+    none = safetime.forecast(live, t_cut, 3.0, None, cfg)
+    assert none["status"] == "no_tau" and _all_nan(none)
+
+
 def test_true_safe_time_censored() -> None:
     raw = simulate("power_cut", pcm_kg=0.0, seed=1)
     assert math.isnan(safetime.true_safe_time(raw, 40.0))
+    assert math.isnan(safetime.true_safe_time(simulate("normal", seed=1), 8.0))   # no cut at all

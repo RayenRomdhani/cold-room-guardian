@@ -11,7 +11,9 @@ M2  physical model with ``tau = C/UA`` learned from PAST data and an ASSUMED PCM
     integrated (melting phase, then warming water).
 M3  same model, but the PCM conductance ``hp`` is IDENTIFIED from the first minutes of the cut
     (least-squares fit of the model to the window), so ``UA_pcm`` need not be known in advance.
-Mc  conservative estimate ``min(M2, M3)``.
+Mc  the lower of M2 and M3, ``min(M2, M3)``. Both models assume fully frozen ice at ``T_melt``
+    at the cut, so Mc can be optimistic when the ice is already partly melted (6 kg case on the
+    v1 twin: 11.6 % melted at the cut, Mc +12 min); ice below ``T_melt`` makes it pessimistic.
 
 Reference = first time the MEASURED room temperature (3-min median filter) crosses ``T_lim``.
 Error = estimate - reference in minutes (positive = optimistic = unsafe side).
@@ -39,6 +41,8 @@ Simulator = Callable[[float, int], tuple[pd.DataFrame, float | None, float]]
 METHODS = ["M1", "M2", "M3", "Mc"]
 FORECAST_KEYS = ("M1_min", "M2_min", "M2_lo_min", "M2_hi_min", "M3_min", "Mc_min", "T0_C",
                  "hp_hat_W_per_K")
+#: Minimum number of samples in the measurement window of a cut.
+MIN_WINDOW_SAMPLES = 5
 _COLUMNS = ["t", "T_room", "T_out", "compressor_on", "power_ok", "seg"]
 
 
@@ -104,28 +108,36 @@ def find_cut(df: pd.DataFrame, cfg: SafeTimeConfig, start_h: float | None = None
     The start is ``start_h`` if given, else the first ``power_ok == 0`` row, else automatic
     detection. The end is the return of the power (or of the compressor), else the last row.
     """
-    t, s = df.t.to_numpy(), df.compressor_on.to_numpy()
-    pw = df.power_ok.to_numpy()
-    has_power = df.power_ok.notna().any() and bool((df.power_ok == 0).any())
     if start_h is not None:
         t_c, how = start_h * 3600.0, "given"
-    elif has_power:
-        t_c, how = float(t[np.flatnonzero(pw == 0)[0]]), "power_ok column"
+    elif _has_power(df):
+        t_c, how = float(df.t.to_numpy()[np.flatnonzero(df.power_ok.to_numpy() == 0)[0]]), "power_ok column"
     else:
         t_c, how = _auto_cut(df)
-    after = t >= t_c
-    t_end = t[-1]
-    if has_power:
-        z = np.flatnonzero(after & (pw == 0))
-        if len(z):
-            back = np.flatnonzero((np.arange(len(t)) > z[0]) & (pw == 1))
-            t_end = t[back[0]] if len(back) else t[-1]
-    else:
-        off = np.flatnonzero(after & (s == 0))
-        if len(off):
-            back = np.flatnonzero((np.arange(len(t)) > off[0]) & (s == 1))
-            t_end = t[back[0]] if len(back) else t[-1]
-    return float(t_c), float(t_end), how
+    t_end, _ = _cut_end(df, t_c)
+    return float(t_c), t_end, how
+
+
+def _has_power(df: pd.DataFrame) -> bool:
+    """True when ``power_ok`` is recorded and shows at least one outage row."""
+    return bool(df.power_ok.notna().any() and (df.power_ok == 0).any())
+
+
+def _cut_end(df: pd.DataFrame, t_c: float) -> tuple[float, bool]:
+    """``(end of the cut starting at t_c, restored)``.
+
+    The end is the first row with ``power_ok == 1`` after the first outage row at or after
+    ``t_c``; without a ``power_ok`` outage it is the first ``compressor_on == 1`` row after the
+    first OFF row. ``restored`` is False (end = last row) when that return is not in the data.
+    """
+    t = df.t.to_numpy()
+    v = df["power_ok" if _has_power(df) else "compressor_on"].to_numpy()
+    first = np.flatnonzero((t >= t_c) & (v == 0))
+    if len(first):
+        back = np.flatnonzero((np.arange(len(t)) > first[0]) & (v == 1))
+        if len(back):
+            return float(t[back[0]]), True
+    return float(t[-1]), False
 
 
 # =============== tau from past data ===============
@@ -227,8 +239,8 @@ def window_data(df: pd.DataFrame, t_c: float, t_end: float, cfg: SafeTimeConfig)
     """
     W = min(cfg.window_min * 60.0, t_end - t_c)
     m = ((df.t >= t_c) & (df.t < t_c + W)).to_numpy()
-    if m.sum() < 5:
-        raise ValueError("fewer than 5 samples in the first minutes of the cut")
+    if m.sum() < MIN_WINDOW_SAMPLES:
+        raise ValueError(f"fewer than {MIN_WINDOW_SAMPLES} samples in the first minutes of the cut")
     if df.seg.to_numpy()[m].max() != df.seg.to_numpy()[m].min():
         raise ValueError("logging gap inside the measurement window of the cut")
     return df.t.to_numpy()[m] - t_c, df.T_room.to_numpy()[m], W
@@ -271,7 +283,8 @@ def fit_hp(x: np.ndarray, y: np.ndarray, tau: float, T_out: float, cfg: SafeTime
 
     Model (ice still melting, PCM at T_melt): ``T = Tinf - (Tinf - T0) exp(-t/tau1)`` with
     ``tau1 = C/(UA + hp)`` and ``Tinf = (UA T_out + hp T_melt)/(UA + hp)``. Grid search over
-    ``[0, max(6 UA_pcm m_ice, 20)]`` followed by a finer grid around the best point.
+    ``[0, max(hp_max_factor UA_pcm m_ice, hp_max_floor)]`` (``hp_grid_n`` points) followed by a
+    finer grid (``hp_fine_n`` points) around the best point.
     """
     UA = cfg.C / tau
 
@@ -282,11 +295,11 @@ def fit_hp(x: np.ndarray, y: np.ndarray, tau: float, T_out: float, cfg: SafeTime
         r = y - (Tinf * (1 - e) + T0 * e)
         return float(np.sum(r * r)), float(T0)
 
-    hp_max = max(6 * cfg.ua_pcm_kg * m_ice, 20.0)
-    grid = np.linspace(0, hp_max, 241)
+    hp_max = max(cfg.hp_max_factor * cfg.ua_pcm_kg * m_ice, cfg.hp_max_floor)
+    grid = np.linspace(0, hp_max, cfg.hp_grid_n)
     best = grid[int(np.argmin([sse(h)[0] for h in grid]))]
     step = grid[1] - grid[0]
-    fine = np.linspace(max(best - step, 0.0), best + step, 81)
+    fine = np.linspace(max(best - step, 0.0), best + step, cfg.hp_fine_n)
     hp = float(fine[int(np.argmin([sse(h)[0] for h in fine]))])
     return hp, sse(hp)[1]
 
@@ -304,10 +317,14 @@ def measured_safe_time(df: pd.DataFrame, t_c: float, t_end: float, t_lim: float)
 def true_safe_time(raw: pd.DataFrame, t_lim: float) -> float:
     """Noise-free minutes from the cut (first ``mains_ok == 0``) until ``T_room_true`` reaches t_lim.
 
-    For twin frames (columns ``t_s``, ``mains_ok``, ``T_room_true``); NaN if never reached.
+    For twin frames (columns ``t_s``, ``mains_ok``, ``T_room_true``); NaN if there is no cut or
+    the limit is never reached. Uses ``>=`` t_lim (the legacy simulator truth uses ``>``).
     """
     t = raw.t_s.to_numpy(float)
-    t_c = t[np.flatnonzero(raw.mains_ok.to_numpy() == 0)[0]]
+    cut = np.flatnonzero(raw.mains_ok.to_numpy() == 0)
+    if not len(cut):
+        return np.nan
+    t_c = t[cut[0]]
     hit = np.flatnonzero((t >= t_c) & (raw.T_room_true.to_numpy() >= t_lim))
     return float((t[hit[0]] - t_c) / 60.0) if len(hit) else np.nan
 
@@ -321,15 +338,15 @@ def _estimate(df: pd.DataFrame, t_c: float, t_end: float, m_ice: float, tau_info
               cfg: SafeTimeConfig) -> dict:
     """All model estimates for one cut, from the window ``[t_c, t_c + window_min)`` only."""
     x, y, W = window_data(df, t_c, t_end, cfg)
-    near = ((df.t >= t_c - 600) & (df.t <= t_c + W)).to_numpy()
+    near = ((df.t >= t_c - cfg.t_out_pre_s) & (df.t <= t_c + W)).to_numpy()
     T_out = float(np.median(df.T_out.to_numpy()[near]))
-    tau, se = tau_info["tau"], tau_info["se"]
+    tau, se = tau_info["tau"], float(tau_info.get("se", np.nan))
     t1, T0, slope = method1(x, y, cfg)
     hp_assumed = cfg.ua_pcm_kg * m_ice
     t2 = forward_time(T0, tau, T_out, cfg, m_ice, hp_assumed)
     corners = [forward_time(T0, tau * (1 + k * cfg.tau_band_k * se / tau), T_out, cfg, m_ice,
                             hp_assumed * (1 + u * cfg.ua_pcm_unc))
-               for k in (-1, 1) for u in ((-1, 1) if m_ice > 0 else (0,))]
+               for k in (-1, 1) for u in ((-1, 1) if m_ice > 0 else (0,))] if np.isfinite(se) else [np.nan]
     if m_ice > 0:
         hp_hat, T0_fit = fit_hp(x, y, tau, T_out, cfg, m_ice)
     else:
@@ -341,35 +358,61 @@ def _estimate(df: pd.DataFrame, t_c: float, t_end: float, m_ice: float, tau_info
                 T_out_C=T_out, slope_C_per_s=slope)
 
 
-def forecast(df: pd.DataFrame, t_cut_s: float, m_ice: float, tau_info: Mapping,
+def forecast(df: pd.DataFrame, t_cut_s: float, m_ice: float, tau_info: Mapping | None,
              cfg: SafeTimeConfig) -> dict:
-    """Live safe-time forecast (minutes after the cut) from data up to "now".
+    """Live safe-time forecast (minutes after the cut) from data up to "now". Never raises on data shortage.
 
-    Only the rows in ``[t_cut_s, t_cut_s + window_min)`` and the 10 minutes before the cut (for
-    ``T_out``) are used, so the result does not change when later data arrive; if fewer than
-    ``window_min`` minutes have elapsed, the window is whatever is available (at least 5 samples).
-    The cut must still be in progress over that window. No measured reference is needed.
+    The measurement window is ``[t_cut_s, t_cut_s + window_min)``, cut short at the return of the
+    power (first ``power_ok == 1`` row after the cut, else first ``compressor_on == 1`` row; same
+    rule as :func:`find_cut`), so post-restoration cooling never enters M1, T0 or the hp fit.
+    ``T_out`` is the median over the window and the ``t_out_pre_s`` before the cut. Later data do
+    not change the result; if fewer than ``window_min`` minutes have elapsed, the window is
+    whatever is available. No measured reference is needed.
+
+    Mc is the lower of M2 and M3. Both assume fully frozen ice at ``T_melt`` at the cut, so Mc can
+    be optimistic when the ice is already partly melted (it is not a guaranteed lower bound).
 
     Uncertainty band ``[M2_lo_min, M2_hi_min]``: M2 evaluated at the corners
     ``tau +- tau_band_k * se`` x ``UA_pcm (1 +- ua_pcm_unc)`` (UA_pcm corners only with PCM), where
     ``se`` is the standard error of tau from ``tau_info``: the robust standard error of the median
     over past OFF cycles (spread of the per-cycle estimates) or the regression standard error of a
-    past cut, as returned by :func:`estimate_tau`.
+    past cut, as returned by :func:`estimate_tau`. If ``se`` is missing or NaN the band is NaN and
+    the other estimates are still given.
 
     Args:
         df: normalised frame (:func:`load`) holding data up to now.
         t_cut_s: start of the cut in seconds of ``df.t``.
         m_ice: kg of ice (PCM) in the room.
-        tau_info: tau estimate (keys ``tau``, ``se`` in seconds) from :func:`estimate_tau`.
+        tau_info: tau estimate (keys ``tau``, ``se`` in seconds) from :func:`estimate_tau`; None
+            (or a non-finite ``tau``) when tau could not be learned.
         cfg: safe-time settings.
 
     Returns:
         Keys ``M1_min, M2_min, M2_lo_min, M2_hi_min, M3_min, Mc_min`` (minutes; ``inf`` when the
         limit is never reached within ``max_sim_h``), ``T0_C`` (room temperature at the cut, M1
-        intercept) and ``hp_hat_W_per_K`` (identified PCM conductance, 0 without PCM).
+        intercept), ``hp_hat_W_per_K`` (identified PCM conductance, 0 without PCM) and ``status``:
+
+        - ``"ok"``: cut in progress, estimates from the window;
+        - ``"power_back"``: power returned inside the window; estimates use only the rows before
+          the return, and are all NaN if fewer than ``MIN_WINDOW_SAMPLES`` such rows exist;
+        - ``"insufficient_data"``: fewer than ``MIN_WINDOW_SAMPLES`` rows after the cut, a logging
+          gap in the window, or ``t_cut_s`` after the last row; all values NaN;
+        - ``"no_tau"``: no usable tau; all values NaN.
     """
-    est = _estimate(df, t_cut_s, np.inf, m_ice, tau_info, cfg)
-    return {k: float(est[k]) for k in FORECAST_KEYS}
+    t_end, restored = _cut_end(df, t_cut_s)
+    status = "power_back" if restored and t_end < t_cut_s + cfg.window_min * 60.0 else "ok"
+    if tau_info is None or not np.isfinite(tau_info.get("tau", np.nan)):
+        return _nan_forecast("no_tau")
+    try:
+        est = _estimate(df, t_cut_s, t_end if restored else np.inf, m_ice, tau_info, cfg)
+    except ValueError:
+        return _nan_forecast("insufficient_data" if status == "ok" else status)
+    return {**{k: float(est[k]) for k in FORECAST_KEYS}, "status": status}
+
+
+def _nan_forecast(status: str) -> dict:
+    """Forecast result with every estimate NaN."""
+    return {**{k: np.nan for k in FORECAST_KEYS}, "status": status}
 
 
 def evaluate(df: pd.DataFrame, t_c: float, t_end: float, m_ice: float, tau_info: Mapping,
