@@ -12,7 +12,8 @@
     "T_cond": {"type": "number", "description": "deg C"},
     "door_open": {"type": "integer", "enum": [0, 1]},
     "current_A": {"type": "number", "minimum": 0},
-    "mains_ok": {"type": "integer", "enum": [0, 1]}
+    "mains_ok": {"type": "integer", "enum": [0, 1]},
+    "T_out": {"type": "number", "description": "deg C, ambient outside the room (4th DS18B20); optional, added in v1.2"}
   },
   "additionalProperties": true
 }

@@ -1,4 +1,4 @@
-# Cold-Room Guardian — Interface contract (v1.1, 29 Nov 2026; v1.1 adds optional alert fields only)
+# Cold-Room Guardian — Interface contract (v1.2, 29 Nov 2026; v1.1 adds optional alert fields, v1.2 adds the optional ambient `T_out`)
 
 Who uses this: the dashboard + Telegram team (Streamlit), the firmware (ESP32 / Wokwi) and the
 digital twin. If everyone sticks to this page, the pieces plug together without waiting on each other.
@@ -25,9 +25,12 @@ timestamp,T_room,T_evap,T_cond,door_open,current_A,compressor_on,mains_ok,event
 | compressor_on | 0 / 1 | 1 if mains present and current > 0.5 A |
 | mains_ok | 0 / 1 | 1 = 230 V present, 0 = power cut |
 | event | empty, or one of `power_cut`, `power_back`, `door_open`, `door_alarm`, `no_cooling` | event raised at that sample (several joined with a pipe character) |
+| T_out | °C, optional (v1.2) | ambient air outside the room (DS18B20 #4 on the same 1-Wire bus); empty if the probe is missing |
 
 Simulated files may add columns at the end (`t_s`, `scenario`, `fault_active`, `T_out`, `T_prod_true`,
 `T_pcm`, `melt_frac`, `P_el_W`). Readers must ignore columns they don't know.
+The firmware serial log adds one column, `T_out`, after `event` (v1.2). The safe-time forecast needs
+the ambient; a fixed 25 °C fallback is optimistic in a Tunis summer, so the design has a 4th probe.
 Sampling: one row every 10 s; the firmware also writes a row immediately when an event happens.
 
 Scenario files (names fixed): `normal.csv`, `fouled_condenser.csv`, `refrigerant_leak.csv`, `door_open.csv`,
@@ -59,6 +62,7 @@ Schema: [`schemas/sensors.json`](schemas/sensors.json), example: [`examples/sens
 {"t": "2026-11-26T12:00:10", "T_room": 3.41, "T_evap": -7.95, "T_cond": 36.99,
  "door_open": 0, "current_A": 1.23, "mains_ok": 1}
 ```
+Optional (v1.2): `"T_out": 28.7`, the simulated ambient (°C). `scripts/twin_publisher.py` always sends it.
 
 ### 2.2 `guardian/data` (one CSV row as JSON)
 Schema: [`schemas/data.json`](schemas/data.json), example: [`examples/data.json`](examples/data.json).
@@ -66,6 +70,9 @@ Schema: [`schemas/data.json`](schemas/data.json), example: [`examples/data.json`
 {"room": "room-1", "timestamp": "2026-11-26T12:00:10", "T_room": 3.41, "T_evap": -7.95,
  "T_cond": 36.99, "door_open": 0, "current_A": 1.23, "compressor_on": 1, "mains_ok": 1, "event": ""}
 ```
+Optional (v1.2): `"T_out"` (°C, ambient probe DS18B20 #4); left out when that probe is missing.
+In twin mode the firmware sends one `guardian/data` frame per `twin/sensors` frame and copies the
+twin's `t` into `timestamp`, so the dashboard sees simulated time (every simulated 10 s).
 
 ### 2.3 `guardian/events`
 Schema: [`schemas/event.json`](schemas/event.json), example: [`examples/event.json`](examples/event.json).

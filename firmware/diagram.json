@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "author": "Team 7ARA YAGHORT",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-ds18b20", "id": "t_room", "top": -150, "left": -180,
+      "attrs": { "deviceID": "000000000001", "temperature": "3" } },
+    { "type": "wokwi-ds18b20", "id": "t_evap", "top": -150, "left": -100,
+      "attrs": { "deviceID": "000000000002", "temperature": "-8" } },
+    { "type": "wokwi-ds18b20", "id": "t_cond", "top": -150, "left": -20,
+      "attrs": { "deviceID": "000000000003", "temperature": "37" } },
+    { "type": "wokwi-ds18b20", "id": "t_out", "top": -150, "left": 60,
+      "attrs": { "deviceID": "000000000004", "temperature": "28.7" } },
+    { "type": "wokwi-resistor", "id": "r_pullup", "top": -60, "left": 150, "rotate": 90,
+      "attrs": { "value": "4700" } },
+    { "type": "wokwi-slide-switch", "id": "sw_door", "top": 40, "left": 220, "attrs": {} },
+    { "type": "wokwi-slide-switch", "id": "sw_mains", "top": 120, "left": 220, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot_current", "top": 200, "left": -200, "attrs": {} },
+    { "type": "wokwi-led", "id": "led_relay", "top": 200, "left": 230, "attrs": { "color": "green" } },
+    { "type": "wokwi-resistor", "id": "r_led", "top": 260, "left": 160, "attrs": { "value": "220" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "t_room:GND", "esp:GND.1", "black", [] ],
+    [ "t_evap:GND", "esp:GND.1", "black", [] ],
+    [ "t_cond:GND", "esp:GND.1", "black", [] ],
+    [ "t_out:GND", "esp:GND.1", "black", [] ],
+    [ "t_room:VCC", "esp:3V3", "red", [] ],
+    [ "t_evap:VCC", "esp:3V3", "red", [] ],
+    [ "t_cond:VCC", "esp:3V3", "red", [] ],
+    [ "t_out:VCC", "esp:3V3", "red", [] ],
+    [ "t_room:DQ", "esp:4", "green", [] ],
+    [ "t_evap:DQ", "esp:4", "green", [] ],
+    [ "t_cond:DQ", "esp:4", "green", [] ],
+    [ "t_out:DQ", "esp:4", "green", [] ],
+    [ "r_pullup:1", "esp:3V3", "red", [] ],
+    [ "r_pullup:2", "esp:4", "green", [] ],
+
+    [ "sw_door:2", "esp:15", "orange", [] ],
+    [ "sw_door:1", "esp:3V3", "red", [] ],
+    [ "sw_door:3", "esp:GND.2", "black", [] ],
+
+    [ "sw_mains:2", "esp:16", "violet", [] ],
+    [ "sw_mains:1", "esp:3V3", "red", [] ],
+    [ "sw_mains:3", "esp:GND.2", "black", [] ],
+
+    [ "pot_current:SIG", "esp:34", "blue", [] ],
+    [ "pot_current:VCC", "esp:3V3", "red", [] ],
+    [ "pot_current:GND", "esp:GND.1", "black", [] ],
+
+    [ "esp:26", "r_led:1", "green", [] ],
+    [ "r_led:2", "led_relay:A", "green", [] ],
+    [ "led_relay:C", "esp:GND.2", "black", [] ]
+  ],
+  "dependencies": {}
+}

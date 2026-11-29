@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 import time
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 
 import numpy as np
 import pandas as pd
@@ -167,11 +167,20 @@ def simulate(scenario: str = "normal", pcm_kg: float = 0.0, hours: float | None 
     return pd.DataFrame(rows, columns=list(COLUMNS))
 
 
-def stream(scenario: str, pcm_kg: float = 0.0, speed: float = 60.0,
-           seed: int = 1) -> Iterator[dict]:
-    """Yield the rows of :func:`simulate` one by one, sleeping ``dt / speed`` s per step."""
-    delay = ROOM.dt / speed if speed > 0 else 0.0
-    for row in _steps(scenario, pcm_kg, None, None, None, seed, ROOM, FAULTS, PCM):
+def pace(rows: Iterable[dict], speed: float = 60.0, dt: float = ROOM.dt) -> Iterator[dict]:
+    """Yield ``rows`` one by one, sleeping ``dt / speed`` s after each (no sleep if speed <= 0).
+
+    Speed 60 = 1 simulated minute per second. Also used for the v2 twin's rows
+    (``scripts/twin_publisher.py``).
+    """
+    delay = dt / speed if speed > 0 else 0.0
+    for row in rows:
         yield row
         if delay:
             time.sleep(delay)
+
+
+def stream(scenario: str, pcm_kg: float = 0.0, speed: float = 60.0,
+           seed: int = 1) -> Iterator[dict]:
+    """Yield the rows of :func:`simulate` one by one, sleeping ``dt / speed`` s per step."""
+    yield from pace(_steps(scenario, pcm_kg, None, None, None, seed, ROOM, FAULTS, PCM), speed)

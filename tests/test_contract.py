@@ -40,3 +40,15 @@ def test_alert_with_unknown_type_is_rejected() -> None:
     bad["type"] = "door_closed"
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(bad, sch)
+
+
+@pytest.mark.parametrize("example,schema", [("sensors.json", "sensors.json"),
+                                            ("data.json", "data.json")])
+def test_optional_ambient_t_out(example: str, schema: str) -> None:
+    """T_out (4th DS18B20, ambient) is optional and must be a number when present (v1.2)."""
+    sch = _load(DOCS / "schemas" / schema)
+    msg = _load(DOCS / "examples" / example)
+    assert "T_out" not in sch["required"]
+    jsonschema.validate({**msg, "T_out": 28.7}, sch)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({**msg, "T_out": "28.7"}, sch)
