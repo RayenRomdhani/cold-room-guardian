@@ -8,10 +8,18 @@ v2 = the team's v1 twin (:mod:`coldroom.twin`) plus physics that can each be swi
   air; the thermostat and the ``T_room`` probe read the air; ``T_prod_true`` is the food node.
 * ``cop_power``: compressor electrical power from a Carnot-fraction COP evaluated at the
   evaporating (``TE_ON``) and condensing (``TC_ON`` + fault offset + ambient offset) temperatures.
-  ``P_comp = Q_cool / COP`` with ``Q_cool`` the cooling actually delivered (to the air and, when
-  present, to PCM refreezing; fault-derated). A fouled condenser lowers both Q_cool and COP, so
-  the power while running rises slightly and the daily energy rises through the longer duty.
-  Current is ``P_comp / (V_supply * PF)``.
+  A fixed-displacement compressor's input power is set by its operating point (suction and
+  discharge conditions), not by the cooling the system finally delivers, so
+  ``P_comp = f_m * Qc_rated / COP(Te_sat, Tc)``. Fouled condenser: Tc rises by ``foul_dtcond``,
+  COP falls, power rises while the delivered capacity falls (v1 derating). Refrigerant leak:
+  Te_sat falls by ``leak_te_slope_K * loss`` and the mass-flow factor ``f_m = 1 - leak_mflow_k *
+  loss`` accounts for the lower suction density; together they give the small power drop
+  measured by NIST [18]. Current is ``P_comp / (V_supply * PF)`` and covers the compressor only
+  (CT on the compressor line; the defrost heater is excluded from ``current_A`` but included in
+  ``P_el_W``).
+  Dual reading of the evaporator: the measured ``T_evap`` column keeps v1's probe model (the
+  probe warms under a leak because the coil outlet is superheated), while the COP uses the
+  saturation temperature ``Te_sat`` (which falls under a leak).
 * ``summer_ambient``: ``T_out(t)`` follows a daily cosine from the Tunis-Carthage August normals;
   the condensing temperature follows the ambient with v1's constant approach (TC_ON - T_out).
 * ``defrost``: timer defrost; compressor forced off, part of the heater power into the air,
@@ -20,10 +28,13 @@ v2 = the team's v1 twin (:mod:`coldroom.twin`) plus physics that can each be swi
 * ``quantise``: DS18B20 resolution applied to the measured (noisy) temperatures.
 * ``anti_short_cycle``: the compressor cannot restart within ``min_off_s`` of its last stop.
 
+* ``run_variability``: per run, the initial air temperature is uniform in the thermostat band,
+  the initial thermostat state is random, and the ambient gets an offset ~ N(0, ambient_sd_K).
+
 With ``TwinFeatures.v1()`` the update equations are exactly those of v1, so ``T_room_true`` is
-the same to floating-point precision. All runs of a batch share the same deterministic physics
-(state arrays of shape ``(n_runs,)``); each run gets its own sensor-noise generator
-``numpy.random.default_rng(seed + i)``.
+the same to floating-point precision. State arrays have shape ``(n_runs,)``. Each run has its own
+generator from ``numpy.random.SeedSequence(seed).spawn(n_runs)``; it draws the run variability
+first and then the sensor noise, so batches with different seeds never share streams.
 """
 from __future__ import annotations
 
@@ -80,7 +91,7 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
                    features: TwinFeatures = TwinFeatures(), noise: bool = True,
                    params: V2Params = V2_PARAMS, room: RoomParams = ROOM,
                    faults: FaultParams = FAULTS, pcm: PCMParams = PCM) -> list[pd.DataFrame]:
-    """Simulate ``n_runs`` runs of one scenario; run ``i`` uses noise seed ``seed + i``.
+    """Simulate ``n_runs`` runs of one scenario; run ``i`` uses ``SeedSequence(seed)`` child ``i``.
 
     Defaults (duration, onset, cut length) are those of :func:`coldroom.twin.simulate`.
     ``noise=False`` returns noise-free measured columns (still quantised if enabled).
@@ -97,7 +108,6 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
                          schedule(scenario, t, onset_h * 3600, cut_h, faults))
     t_out = ambient(t, features, params, room)
     defrost = defrost_mask(t, cut, features, params, room)
-    amb_off = t_out - room.T_out                     # condensing temperature follows the ambient
 
     if features.two_node:
         c_air, c_prod, h_ap = params.C_air, params.C_prod, params.h_ap
@@ -105,10 +115,16 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
         c_air, c_prod, h_ap = room.C, math.inf, 0.0
     hp, hev = pcm.h_per_kg * pcm_kg, pcm.h_ev_per_kg * pcm_kg
 
+    hi, lo = room.T_set + room.band, room.T_set - room.band
+    rngs = [np.random.default_rng(c) for c in np.random.SeedSequence(seed).spawn(n_runs)]
     shape = (n_runs,)
-    t_air = np.full(shape, room.T_set)
+    if features.run_variability:
+        init = np.array([[g.uniform(lo, hi), g.random(), g.normal(0.0, params.ambient_sd_K)]
+                         for g in rngs])
+        t_air, demand, amb_dev = init[:, 0], init[:, 1] < 0.5, init[:, 2]
+    else:
+        t_air, demand, amb_dev = np.full(shape, room.T_set), np.zeros(shape, dtype=bool), 0.0
     t_prod = np.full(shape, room.T_set)
-    demand = np.zeros(shape, dtype=bool)
     s_prev = np.zeros(shape, dtype=bool)
     t_stop = np.full(shape, -np.inf)
     enthalpy = np.full(shape, pcm_kg * pcm.c_ice * pcm.T_pcm0)
@@ -119,8 +135,8 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
 
     out = {name: np.empty((n_steps, n_runs)) for name in
            ("T_air", "T_prod", "T_evap", "T_cond", "s", "T_pcm", "melt", "P_el", "I")}
-    hi, lo = room.T_set + room.band, room.T_set - room.band
     for k in range(n_steps):
+        t_out_k = t_out[k] + amb_dev                 # per-run ambient (offset 0.0 if disabled)
         # thermostat on the true air temperature; cut / defrost / anti-short-cycle block the start
         demand = np.where(t_air > hi, True, np.where(t_air < lo, False, demand))
         s = demand & (not cut[k]) & (not defrost[k])
@@ -151,7 +167,7 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
 
         # air (and product) energy balance, explicit Euler; same expression order as v1
         q_cool = np.where(s, qc - q_ev_pcm, 0.0)
-        net = room.UA * (t_out[k] - t_air) - q_air_pcm - q_cool + q_door
+        net = room.UA * (t_out_k - t_air) - q_air_pcm - q_cool + q_door
         if features.defrost:
             net = net + q_def
         if features.two_node:
@@ -164,15 +180,19 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
         enthalpy = enthalpy + (q_air_pcm - q_ev_pcm) * dt
 
         # probes: first-order lag towards their targets
-        tc_run = room.TC_ON + cond_off + amb_off[k]
+        # (measured T_evap: v1 probe model, warmer under a leak because of superheat)
+        tc_run = room.TC_ON + cond_off + (t_out_k - room.T_out)   # Tc follows the ambient
         ev_target = np.where(s, room.TE_ON + faults.leak_evap_rise * loss,
                              params.defrost_end_C if defrost[k] else t_air)
         t_ev = t_ev + (ev_target - t_ev) * dt / room.TAU_E
-        t_cd = t_cd + (np.where(s, tc_run, t_out[k] + 2.0) - t_cd) * dt / room.TAU_C
+        t_cd = t_cd + (np.where(s, tc_run, t_out_k + 2.0) - t_cd) * dt / room.TAU_C
 
-        # electrical power and compressor current
+        # electrical power and compressor current (compressor only: CT on the compressor line,
+        # the defrost heater is not in current_A)
         if features.cop_power:
-            p_comp = qc / cop(room.TE_ON, tc_run, params)   # delivered (air + PCM) cooling
+            te_sat = room.TE_ON - params.leak_te_slope_K * loss     # saturation, falls under a leak
+            f_m = 1.0 - params.leak_mflow_k * loss                  # lower suction density
+            p_comp = f_m * room.Qc / cop(te_sat, tc_run, params)    # set by the operating point
             i_run = p_comp / (params.V_supply * params.PF)
         else:
             i_run = room.I_ON
@@ -187,12 +207,11 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
     events = _events(cut, door)
     base = {
         "timestamp": room.START + pd.to_timedelta(t + dt, unit="s"), "t_s": t + dt,
-        "door_open": door.astype(int), "T_out": t_out, "fault_active": active.astype(int),
+        "door_open": door.astype(int), "fault_active": active.astype(int),
         "scenario": scenario, "mains_ok": (~cut).astype(int), "event": events,
     }
     frames = []
-    for i in range(n_runs):
-        rng = np.random.default_rng(seed + i)
+    for i, rng in enumerate(rngs):
         if noise:
             n_t = rng.normal(0.0, room.NOISE_T, (n_steps, 3))
             n_i = rng.normal(0.0, room.NOISE_I, n_steps)
@@ -204,6 +223,7 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
         s_i = out["s"][:, i].astype(int)
         row = dict(base)
         row.update({
+            "T_out": t_out + (amb_dev[i] if features.run_variability else 0.0),
             "T_room": meas[0], "T_evap": meas[1], "T_cond": meas[2], "compressor_on": s_i,
             "current_A": np.where(s_i == 1, out["I"][:, i] + n_i, 0.0),
             "T_pcm": out["T_pcm"][:, i], "melt_frac": out["melt"][:, i],

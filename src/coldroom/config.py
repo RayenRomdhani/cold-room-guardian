@@ -155,11 +155,12 @@ class TwinFeatures:
     defrost: bool = True           # timer defrost with heater, compressor forced off
     quantise: bool = True          # DS18B20 0.0625 degC steps on measured temperatures
     anti_short_cycle: bool = True  # minimum OFF time before the compressor may restart
+    run_variability: bool = True   # per-run random initial state and ambient offset (Monte Carlo)
 
     @classmethod
     def v1(cls) -> "TwinFeatures":
         """All switches off: the v2 equations reduce to the team's v1 twin."""
-        return cls(False, False, False, False, False, False)
+        return cls(False, False, False, False, False, False, False)
 
 
 @dataclass(frozen=True)
@@ -172,9 +173,8 @@ class V2Params:
     # 36.5 m3 x 1.278 kg/m3 x 1006 J/kg/K = 47 kJ/K. Interior surfaces in fast contact with the air
     # (h_i A = 9.3 x 66 = 614 W/K, time constant ~3 min): 0.5 mm steel inner panel skins,
     # 66 m2 x 0.5 mm x 7850 kg/m3 x 460 J/kg/K = 119 kJ/K (standard steel properties; 0.5 mm skin
-    # is an ASSUMPTION within the usual 0.4-0.6 mm). Sum 166 kJ/K. Consistent in order of magnitude
-    # with the ~2 h empty-room autonomy of the vendor walk-in [6], which needs a heat capacity well
-    # above that of the air alone.
+    # is an ASSUMPTION within the usual 0.4-0.6 mm). Sum 166 kJ/K. Not validated against a
+    # measured walk-in warming curve (none found, research.md 1b).
     C_air: float = 166e3      # J/K
     # ASSUMPTION: remainder of the team's calibrated C = 400 kJ/K (about 67 kg of food at
     # 3.5 kJ/kg/K, a light load).
@@ -225,6 +225,20 @@ class V2Params:
     # ASSUMPTION: 3 min anti-short-cycle (minimum OFF) delay, the usual default of commercial
     # refrigeration controllers; protects the compressor from restarting against high head pressure.
     min_off_s: float = 180.0      # s
+    # source: research.md 3, NIST [18] Table D.6 (computed): undercharge 10/20/30 % gives capacity
+    # -5.9/-12.2/-19.0 % and evaporating saturation temperature -0.75/-3.2/-5.7 K. Least-squares
+    # slope through the origin vs the capacity-loss fraction: 27.9 K per unit loss. Used only for
+    # the COP (Te_sat); the measured T_evap column keeps v1's rising probe reading (superheat).
+    # Linear extrapolation beyond 19 % loss is an ASSUMPTION.
+    leak_te_slope_K: float = 27.9
+    # source: research.md 3, NIST [18] Table D.6: compressor + fan power -1.0/-1.7/-2.8 % at the same
+    # capacity losses. Mass-flow factor (1 - k * loss), k fitted by least squares (computed) so that
+    # (1 - k L) * COP(TE_ON) / COP(TE_ON - slope L) reproduces those values at TE_ON = -8 degC,
+    # TC_ON = 37 degC: model -0.6/-1.5/-3.1 %. Represents the lower suction density (mass flow).
+    leak_mflow_k: float = 0.79
+    # ASSUMPTION: day-to-day ambient variation between Monte-Carlo runs, N(0, 0.5 K) offset on
+    # T_out; smaller than the 5.8 K daily amplitude.
+    ambient_sd_K: float = 0.5     # K
 
 
 ROOM = RoomParams()
