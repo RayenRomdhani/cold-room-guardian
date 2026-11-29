@@ -1,0 +1,5 @@
+fault,fault_start_h,rule_detected,rule_delay_h,false_alarms_before,other_rules_after,iforest_detected,iforest_delay_h,iforest_false_before,note
+fouled_condenser,12.0,True,4.6,0,door_open,True,1.27,0,
+refrigerant_leak,12.0,True,5.16,0,door_open,True,1.22,0,
+door_open,12.0,True,0.08,0,-,False,,0,
+power_cut,12.0,True,0.17,0,-,False,,0,

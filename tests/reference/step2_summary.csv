@@ -1,0 +1,6 @@
+scenario,ON_before_min,ON_after_min,duty_before,duty_after,Tcond_before,Tcond_after,T_max
+normal,36.2,36.17,0.47,0.47,36.16,36.22,4.01
+fouled_condenser,37.33,50.58,0.48,0.55,36.16,44.95,4.01
+refrigerant_leak,36.22,53.0,0.47,0.57,36.16,36.37,4.01
+door_open,39.37,36.17,0.49,0.47,36.16,36.26,4.01
+power_cut,33.38,40.47,0.43,0.48,36.16,36.3,10.69

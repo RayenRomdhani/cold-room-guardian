@@ -1,0 +1,17 @@
+{
+  "cv_off": 0.002,
+  "cv_on": 0.001,
+  "duty": 0.471,
+  "mean_off_min": 40.6,
+  "mean_on_min": 36.2,
+  "n_off_periods": 18,
+  "n_on_periods": 19,
+  "period_min": 76.8,
+  "regular_cycling": "YES",
+  "std_off_min": 0.08,
+  "std_on_min": 0.05,
+  "theory_duty": 0.471,
+  "theory_off_min": 40.4,
+  "theory_on_min": 36.1,
+  "ua_dT_over_qc": 0.471
+}
