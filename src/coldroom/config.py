@@ -115,6 +115,16 @@ class DetectionConfig:
         "refrigerant_leak": ("k_leak", (2.0, 3.0, 4.0)),
         "door_open": ("k_event", (3.0, 4.0, 5.0)),
         "power_cut": ("k_event", (3.0, 4.0, 5.0))})                      # legacy step 4: sensitivity sweep
+    # Not in legacy step 4 (False keeps its behaviour). When a door contact is logged, the door
+    # flag inferred from a cycle (long ON, weak pull-down) counts only if the contact was open
+    # during that cycle: otherwise it neither raises door_open nor masks the cycle from the
+    # drift rules (a leak or fouling also gives long, weak cycles).
+    door_contact_gates_cycle_rule: bool = False
+    # Not in legacy step 4 (False keeps its behaviour). When the mains state is logged, the
+    # cycle (long OFF) power-cut flag counts only if mains_ok == 0 during that OFF phase, and the
+    # direct "no current and warm air" cut rule only on rows with mains_ok == 0 (a timer defrost
+    # also stops the compressor, gives long OFF phases and warms the air).
+    mains_gates_cut_rule: bool = False
 
 
 @dataclass(frozen=True)
@@ -271,62 +281,115 @@ class V2Params:
 
 @dataclass(frozen=True)
 class ProductProbeConfig:
-    """Virtual product probe: first-order lag of the measured air temperature (ASSUMPTION).
+    """Virtual product probe and two-node product forecast (ASSUMPTION).
 
-    Physically equivalent to a food-simulant probe (e.g. a DS18B20 in a glycol bottle). The
-    defaults come from the v2 twin's air/product split (V2Params, itself an ASSUMPTION).
+    The probe is a first-order lag of the measured air with ``tau_p = C_prod / h_ap``, physically
+    a food-simulant probe (e.g. a DS18B20 in a glycol bottle). The forecast integrates an air node
+    (``C_air``, ``UA = C_air / tau``, tau from past OFF cycles) coupled to a product node
+    (``C_prod``, ``h_ap``). The defaults are the v2 twin's air/product split (V2Params, itself an
+    ASSUMPTION). ``two_node=False`` is a lumped room: the product is the room air (no lag) and
+    ``C_air`` is the whole room capacity.
     """
 
-    tau_p_s: float = V2Params.C_prod / V2Params.h_ap  # s, product time constant (2.3 h, V2Params)
-    # J/K, capacity behind the air-node tau that past OFF cycles give on a two-node room
-    # (V2Params.C_air); the product forecast integrates the air with UA = C_air / tau.
-    C_air: float = V2Params.C_air
+    two_node: bool = True
+    C_air: float = V2Params.C_air    # J/K
+    C_prod: float = V2Params.C_prod  # J/K
+    h_ap: float = V2Params.h_ap      # W/K
+
+    @property
+    def tau_p_s(self) -> float:
+        """Product time constant in seconds (0 for a lumped room)."""
+        return self.C_prod / self.h_ap if self.two_node else 0.0
 
 
-#: Probe for a lumped room (v1 twin, two_node off): the product IS the room air, no lag, full C.
-LUMPED_PROBE = ProductProbeConfig(tau_p_s=0.0, C_air=RoomParams.C)
+#: Probe for a lumped room (v1 twin, two_node off): the product IS the room air, full C.
+LUMPED_PROBE = ProductProbeConfig(two_node=False, C_air=RoomParams.C)
 
 
 @dataclass(frozen=True)
 class EvaluationConfig:
-    """Sizes, seeds and calibration grids of the evaluation on the twin (choices, not physics).
+    """Sizes, seeds and calibration settings of the evaluation on the twin (choices, not physics).
 
-    Seed blocks never overlap: v1 uses ``seed + i`` for run ``i``, v2 the children of
-    ``SeedSequence(seed)``.
+    Seed blocks (:meth:`seed_blocks`) never overlap; this is checked at construction. v1 uses
+    ``seed + i`` for run ``i``; v2 uses the children of ``numpy.random.SeedSequence(seed)``.
     """
 
     n_normal: int = 8              # normal runs the profile is learned from
     normal_seed: int = 100
     normal_h: float = 24.0
-    n_holdout: int = 5             # held-out normal runs (false alarms, Isolation Forest threshold)
+    n_holdout: int = 5             # held-out normal runs (Isolation Forest threshold; in-sample FA)
     holdout_seed: int = 200
     holdout_h: float = 48.0
     n_calib: int = 5               # normal runs used ONLY to calibrate the twin detection thresholds
     calib_seed: int = 400
     calib_h: float = 48.0
+    # Fresh normal test block, never looked at while choosing thresholds: headline false alarms.
+    # 10 x 7 days = 70 days, so 0 alarms gives a 95 % upper bound of 3/70 per day (0.3 per week).
+    n_test: int = 10
+    test_seed: int = 600
+    test_h: float = 168.0
     fault_seed: int = 1000         # fault runs: fault_seed + 1000 * onset index + 100 * fault index
+    max_onsets: int = 2            # size of the fault seed block (onsets per campaign)
+    max_seeds: int = 100           # runs per fault and onset at most
     history_seed: int = 7          # normal history the safe-time tau is learned from
     history_h: float = 24.0
     safetime_seed: int = 3000      # safe-time sweep: safetime_seed + 1000 * case index + offset
+    # Cuts used ONLY to fit the empirical forecast-error margin: margin_seed + 1000 * case + offset.
+    margin_seed: int = 6000
+    max_cases: int = 3             # size of the safe-time / margin seed blocks (cases)
+    # Target coverage of the empirical band [forecast - margin_lo, forecast + margin_hi] (choice):
+    # the margins are the (1 + coverage) / 2 quantiles of the fitted errors on each side.
+    margin_coverage: float = 0.90
+    # Stream key of the ambient-probe noise (second entry of the generator seed, after the run seed).
+    ambient_stream: int = 1
     safetime_onset_h: float = 12.0  # cut start before the offset (legacy step 5 sweep)
     # Long enough for the product of the 6 kg case to reach 8 degC on both twins (choice).
     safetime_cut_h: float = 8.0
     pcm_seed: int = 1              # PCM table runs (legacy step 3 used seed 1)
     pcm_pre_start_h: float = 4.0   # legacy step 3: duty before the cut is measured from 4 h on
-    # Twin detection calibration, in this order; for each (parameter, rule, candidates) the first
-    # candidate (most sensitive first) with zero episodes of that rule on the calibration NORMAL
-    # runs is kept. k_leak below one robust sigma is not tried (choice); tcond_ok_C is capped at
-    # tcond_fault_C so the leak and fouled-condenser rules stay disjoint.
+    # Twin detection calibration by grid, in this order: for each (parameter, rule, candidates) the
+    # first candidate (most sensitive first) with zero episodes of that rule on the calibration
+    # NORMAL runs is kept.
     calibration: tuple[tuple[str, str, tuple[float, ...]], ...] = (
         ("k_event", "power_cut", (4.0, 5.0, 6.0, 7.0, 8.0, 10.0)),
         ("duty_rel", "fouled_condenser", (0.10, 0.15, 0.20, 0.25, 0.30)),
-        ("k_leak", "refrigerant_leak", (1.0, 1.5, 2.0, 2.5, 3.0)),
-        ("tcond_ok_C", "refrigerant_leak", (5.0, 4.0, 3.0, 2.0)),
     )
+    # Then the leak rule from the calibration NORMAL windows (6-h means of non-disturbed cycles):
+    # tcond_ok_C = largest normal T_cond deviation + margin (capped at tcond_fault_C so the leak and
+    # fouled rules stay disjoint); k_leak = largest normal min(duty z, pull-down z) among windows
+    # with T_cond inside that band + margin. Both margins are ASSUMPTIONS.
+    tcond_ok_margin_C: float = 0.5   # K
+    k_leak_margin: float = 0.5       # robust sigmas
+
+    def __post_init__(self) -> None:
+        blocks = sorted(self.seed_blocks().items(), key=lambda kv: kv[1].start)
+        for (n1, r1), (n2, r2) in zip(blocks, blocks[1:]):
+            if r1.stop > r2.start:
+                raise ValueError(f"seed blocks {n1} {r1} and {n2} {r2} overlap")
+
+    def seed_blocks(self) -> dict[str, range]:
+        """Seed range of every set of runs (v1 seeds; v2 base seeds lie inside the same ranges)."""
+        cut_block = 1000 * self.max_cases
+        return {
+            "pcm": range(self.pcm_seed, self.pcm_seed + 1),
+            "history": range(self.history_seed, self.history_seed + 1),
+            "normal": range(self.normal_seed, self.normal_seed + self.n_normal),
+            "holdout": range(self.holdout_seed, self.holdout_seed + self.n_holdout),
+            "calib": range(self.calib_seed, self.calib_seed + self.n_calib),
+            "test": range(self.test_seed, self.test_seed + self.n_test),
+            "faults": range(self.fault_seed, self.fault_seed + 1000 * self.max_onsets),
+            "safetime": range(self.safetime_seed, self.safetime_seed + cut_block),
+            "margin": range(self.margin_seed, self.margin_seed + cut_block),
+        }
 
     def calibration_order(self) -> list[str]:
         """Names of the calibrated DetectionConfig fields, in calibration order."""
-        return [param for param, _, _ in self.calibration]
+        return [param for param, _, _ in self.calibration] + ["tcond_ok_C", "k_leak"]
+
+    def calibration_key(self) -> tuple:
+        """Every setting the threshold calibration depends on."""
+        return (self.n_normal, self.normal_seed, self.normal_h, self.n_calib, self.calib_seed,
+                self.calib_h, self.calibration, self.tcond_ok_margin_C, self.k_leak_margin)
 
 
 ROOM = RoomParams()
@@ -337,11 +400,15 @@ V2_PARAMS = V2Params()
 PRODUCT_PROBE = ProductProbeConfig()
 EVALUATION = EvaluationConfig()
 
-#: Detection thresholds for the v2 twin (summer ambient, defrost, no ambient probe), output of
+#: Rule set of the device on the twin: legacy thresholds plus the direct-sensor gates (the
+#: device logs a door contact and the mains state). Starting point of the twin calibration.
+#: The defaults of DetectionConfig stay legacy-verbatim for the regression test.
+TWIN_RULES = replace(DetectionConfig(), door_contact_gates_cycle_rule=True, mains_gates_cut_rule=True)
+
+#: Detection thresholds for the v2 twin (summer ambient, defrost), output of
 #: ``evaluation.calibrate_detection(twin="v2")`` on the calibration NORMAL runs only (seeds
 #: ``EvaluationConfig.calib_seed``); never tuned on fault data. Reasons in docs/changes.md.
-#: The defaults of DetectionConfig stay legacy-verbatim for the regression test.
-DETECTION_TWIN = replace(DetectionConfig(), k_event=7.0, duty_rel=0.20, k_leak=1.0, tcond_ok_C=5.0)
+DETECTION_TWIN = replace(TWIN_RULES, k_event=4.0, duty_rel=0.20, tcond_ok_C=5.0, k_leak=1.24)
 
 SCENARIOS = ("normal", "fouled_condenser", "refrigerant_leak", "door_open", "power_cut")
 

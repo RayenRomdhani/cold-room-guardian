@@ -31,6 +31,8 @@ DETECTION_ROLES: dict[str, list[str]] = {
     "current_A":     ["current_A", "current", "I", "I_A", "I_comp", "compressor_current"],
     "door":          ["door_open", "door", "door_contact", "door_state"],
     "fault":         ["fault", "fault_active", "label", "anomaly", "is_fault"],
+    # Not in the legacy detection loader: mains state, used only by ``mains_gates_cut_rule``.
+    "power_ok":      ["power_ok", "mains_ok", "grid_ok", "power_available", "power_on"],
 }
 
 #: Role -> accepted column names of the legacy safe-time loader.

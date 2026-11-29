@@ -37,7 +37,7 @@ IF_FEATS = PROFILE_FEATS
 
 # =============== loading ===============
 def load(src: Source, cfg: DetectionConfig) -> pd.DataFrame:
-    """Normalised frame (t, T_room, T_cond, T_evap, T_amb, current_A, compressor_on, door, fault, seg).
+    """Normalised frame (t, T_room, T_cond, T_evap, T_amb, current_A, compressor_on, door, fault, power_ok, seg).
 
     Args:
         src: CSV path or raw frame in the common format.
@@ -53,7 +53,8 @@ def load(src: Source, cfg: DetectionConfig) -> pd.DataFrame:
     except ValueError as e:
         raise ValueError(f"{src if not isinstance(src, pd.DataFrame) else 'frame'}: {e}") from e
     dt = d.attrs["dt"]
-    d = d[["t", "T_room", "T_cond", "T_evap", "T_amb", "current_A", "compressor_on", "door", "fault", "seg"]]
+    d = d[["t", "T_room", "T_cond", "T_evap", "T_amb", "current_A", "compressor_on", "door", "fault",
+           "power_ok", "seg"]]
     d.attrs["dt"] = dt
     return d
 
@@ -78,6 +79,31 @@ def event_flags(c: pd.DataFrame, mu: pd.Series, sd: pd.Series, cfg: DetectionCon
     door = ((c.t_on_min > np.maximum(mu.t_on_min + cfg.k_event * sd.t_on_min, cfg.door_on_ratio * mu.t_on_min)) &
             (c.pulldown_C_min < cfg.door_pull_ratio * mu.pulldown_C_min)).to_numpy()
     cut = (c.t_off_min > mu.t_off_min + cfg.k_event * sd.t_off_min).to_numpy()
+    return door, cut
+
+
+def _during(df: pd.DataFrame, start: np.ndarray, end: np.ndarray, mask: np.ndarray) -> np.ndarray:
+    """Per interval ``[start, end]``: True if ``mask`` holds on at least one row of ``df`` inside it."""
+    t = df.t.to_numpy()
+    cum = np.r_[0, np.cumsum(np.asarray(mask, dtype=bool))]
+    return cum[np.searchsorted(t, end, "right")] - cum[np.searchsorted(t, start, "left")] > 0
+
+
+def gate_flags(df: pd.DataFrame | None, c: pd.DataFrame, door: np.ndarray, cut: np.ndarray,
+               cfg: DetectionConfig) -> tuple[np.ndarray, np.ndarray]:
+    """Apply the direct-sensor gates to the inferred per-cycle (door, cut) flags.
+
+    ``door_contact_gates_cycle_rule``: with a logged door contact, a door flag stays only if the
+    contact was open during the cycle. ``mains_gates_cut_rule``: with a logged mains state, a cut
+    flag stays only if ``power_ok == 0`` during the cycle's OFF phase. Without ``df`` or the
+    column, the flags are unchanged.
+    """
+    if df is None or len(c) == 0:
+        return door, cut
+    if cfg.door_contact_gates_cycle_rule and df.door.notna().any():
+        door = door & _during(df, c.start_s.to_numpy(), c.end_s.to_numpy(), df.door.fillna(0).to_numpy() > 0.5)
+    if cfg.mains_gates_cut_rule and df.power_ok.notna().any():
+        cut = cut & _during(df, c.off_start_s.to_numpy(), c.end_s.to_numpy(), df.power_ok.to_numpy() == 0)
     return door, cut
 
 
@@ -116,7 +142,8 @@ class Profile:
 
 def learn_profile(tables: Sequence[tuple[pd.DataFrame, pd.DataFrame]], cfg: DetectionConfig) -> Profile:
     """Learn the normal profile from a list of (normalised frame, cycle table) of NORMAL files."""
-    parts = [(c.iloc[1:] if cfg.drop_first_cycle else c) for _, c in tables if len(c) > 1]
+    pairs = [(d, c.iloc[1:] if cfg.drop_first_cycle else c) for d, c in tables if len(c) > 1]
+    parts = [c for _, c in pairs]
     train = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=CYCLE_COLS)
     if len(train) < cfg.min_profile_cycles:
         raise ValueError(f"fewer than {cfg.min_profile_cycles} normal cycles: cannot learn a profile")
@@ -126,6 +153,9 @@ def learn_profile(tables: Sequence[tuple[pd.DataFrame, pd.DataFrame]], cfg: Dete
     t1 = derive(train, use_amb, 0.0, amb_mean)
     st1 = _stats(t1, ["t_on_min", "t_off_min", "pulldown_C_min"], cfg)
     door, cut = event_flags(t1, st1["median"], st1["sd_used"], cfg)
+    bounds = np.cumsum([0] + [len(c) for c in parts])
+    gated = [gate_flags(d, c, door[a:b], cut[a:b], cfg) for (d, c), a, b in zip(pairs, bounds[:-1], bounds[1:])]
+    door, cut = np.concatenate([g[0] for g in gated]), np.concatenate([g[1] for g in gated])
     dist = _disturbed(door, cut)
     clean = train[~dist].reset_index(drop=True)
     slope = 0.0
@@ -146,16 +176,31 @@ def _roll(c: pd.DataFrame, col: str, cfg: DetectionConfig) -> np.ndarray:
     return s.rolling(pd.Timedelta(hours=cfg.window_h), min_periods=cfg.min_cycles).mean().to_numpy()
 
 
-def rule_events(c: pd.DataFrame, prof: Profile, cfg: DetectionConfig) -> list[Event]:
-    """Cycle-based rules -> list of (rule, time_s at which the alarm can first be raised)."""
-    if len(c) == 0:
-        return []
-    mu, sd = prof.mu, prof.sd
-    door, cut = event_flags(c, mu, sd, cfg)
+def drift_windows(c: pd.DataFrame, prof: Profile, cfg: DetectionConfig,
+                  df: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Per cycle: one-off flags (``door``, ``cut``, gated by :func:`gate_flags` when ``df`` is
+    given), ``dist`` (event or recovery cycle) and the ``window_h`` means of the drift rules
+    (``duty6``, ``tc6``, ``pd6``) computed without the disturbed cycles."""
+    door, cut = gate_flags(df, c, *event_flags(c, prof.mu, prof.sd, cfg), cfg)
     dist = _disturbed(door, cut)
     clean = c.copy()
     clean.loc[dist, ["duty_c", "T_cond_eff", "pulldown_C_min"]] = np.nan   # keep one-offs out of the drift rules
     duty6, tc6, pd6 = (_roll(clean, k, cfg) for k in ("duty_c", "T_cond_eff", "pulldown_C_min"))
+    return pd.DataFrame(dict(door=door, cut=cut, dist=dist, duty6=duty6, tc6=tc6, pd6=pd6), index=c.index)
+
+
+def rule_events(c: pd.DataFrame, prof: Profile, cfg: DetectionConfig,
+                df: pd.DataFrame | None = None) -> list[Event]:
+    """Cycle-based rules -> list of (rule, time_s at which the alarm can first be raised).
+
+    ``df`` (the recording the cycles come from) enables the direct-sensor gates of the config.
+    """
+    if len(c) == 0:
+        return []
+    mu, sd = prof.mu, prof.sd
+    w = drift_windows(c, prof, cfg, df)
+    door, cut, dist = w.door.to_numpy(), w.cut.to_numpy(), w.dist.to_numpy()
+    duty6, tc6, pd6 = w.duty6.to_numpy(), w.tc6.to_numpy(), w.pd6.to_numpy()
     has_tc = bool(np.isfinite(mu.T_cond_eff)) and bool(c.T_cond_eff.notna().any())
     tc_high = (tc6 > mu.T_cond_eff + cfg.tcond_fault_C) if has_tc else np.ones(len(c), bool)
     tc_norm = (tc6 < mu.T_cond_eff + cfg.tcond_ok_C) if has_tc else np.ones(len(c), bool)
@@ -181,18 +226,25 @@ def trailing_events(df: pd.DataFrame, prof: Profile, cfg: DetectionConfig) -> li
     a = np.r_[0, np.flatnonzero(np.diff(s)) + 1][-1]
     mu, sd = prof.mu, prof.sd
     elapsed = (t[-1] - t[a]) / 60
+    run = pd.DataFrame(dict(start_s=[t[a]], off_start_s=[t[a]], end_s=[t[-1]]))
     if s[a] == 0:
         lim = mu.t_off_min + cfg.k_event * sd.t_off_min
-        return [("power_cut", t[a] + lim * 60)] if elapsed > lim else []
+        cut = gate_flags(g, run, np.zeros(1, bool), np.array([elapsed > lim]), cfg)[1][0]
+        return [("power_cut", t[a] + lim * 60)] if cut else []
     lim = max(mu.t_on_min + cfg.k_event * sd.t_on_min, cfg.door_on_ratio * mu.t_on_min)
     pull = slope_down(t, T, a, len(s))                        # pull-down over the part seen so far
-    if elapsed > lim and pull < cfg.door_pull_ratio * mu.pulldown_C_min:
-        return [("door_open", t[a] + lim * 60)]
-    return []
+    door = gate_flags(g, run, np.array([elapsed > lim and pull < cfg.door_pull_ratio * mu.pulldown_C_min]),
+                      np.zeros(1, bool), cfg)[0][0]
+    return [("door_open", t[a] + lim * 60)] if door else []
 
 
 def direct_events(df: pd.DataFrame, prof: Profile, cfg: DetectionConfig) -> list[Event]:
-    """Direct sensors, when present: door contact, compressor current."""
+    """Direct sensors, when present: door contact, compressor current.
+
+    With ``mains_gates_cut_rule`` and a logged mains state, the "no current and warm air" cut
+    rule counts only rows with ``power_ok == 0`` (a defrost also stops the compressor and warms
+    the air).
+    """
     ev, t = [], df.t.to_numpy()
     if df.door.notna().any():
         d = df.door.fillna(0).to_numpy() > 0.5
@@ -202,13 +254,15 @@ def direct_events(df: pd.DataFrame, prof: Profile, cfg: DetectionConfig) -> list
                 ev.append(("door_open", t[a] + cfg.door_min_s))
     if np.isfinite(prof.cur_off_A) and df.current_A.notna().any():
         m = (df.current_A.to_numpy() < prof.cur_off_A) & (df.T_room.to_numpy() > prof.troom_hi)
+        if cfg.mains_gates_cut_rule and df.power_ok.notna().any():
+            m &= df.power_ok.to_numpy() == 0
         ev += [("power_cut", x * 60.0) for x in np.unique(np.floor(t[m] / 60))]
     return ev
 
 
 def all_rule_events(df: pd.DataFrame, c: pd.DataFrame, prof: Profile, cfg: DetectionConfig) -> list[Event]:
     """Cycle rules, direct-sensor rules and trailing-run rules together."""
-    return rule_events(c, prof, cfg) + direct_events(df, prof, cfg) + trailing_events(df, prof, cfg)
+    return rule_events(c, prof, cfg, df) + direct_events(df, prof, cfg) + trailing_events(df, prof, cfg)
 
 
 # =============== Isolation Forest ===============
@@ -282,6 +336,20 @@ def _n_episodes(ev: Sequence[Event], cfg: DetectionConfig, rule: str | None = No
     return len(eps.get(rule, [])) if rule else sum(len(v) for v in eps.values())
 
 
+def episode_counts(tables: Sequence[tuple[pd.DataFrame, pd.DataFrame]], prof: Profile, model: dict,
+                   cfg: DetectionConfig) -> dict[str, int]:
+    """Alarm episodes of all rules and of the Isolation Forest on NORMAL ``(frame, derived cycles)``.
+
+    Returns ``rule_episodes``, ``if_episodes`` and ``cycles`` summed over the tables.
+    """
+    counts = dict(rule_episodes=0, if_episodes=0, cycles=0)
+    for d, c in tables:
+        counts["rule_episodes"] += _n_episodes(all_rule_events(d, c, prof, cfg), cfg)
+        counts["if_episodes"] += _n_episodes(iforest_events(c, model, cfg), cfg)
+        counts["cycles"] += len(c)
+    return counts
+
+
 def _rule_episodes(hold: Sequence[tuple[pd.DataFrame, pd.DataFrame]], prof: Profile, cfg: DetectionConfig,
                    rule: str) -> int:
     """Alarm episodes of one rule over the held-out NORMAL recordings."""
@@ -320,7 +388,9 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
 
     Returns:
         ``summary`` (frame indexed by fault), ``holdout`` (counts), ``profile``, ``cfg`` (with the
-        calibrated ``duty_rel``) and ``events`` (fault -> list of ``(rule, t_s)``); plus ``sensitivity`` (frame) when requested.
+        calibrated ``duty_rel``), ``events`` (fault -> list of ``(rule, t_s)``) and ``iforest``
+        (the trained forest, for :func:`episode_counts` on other normal data); plus
+        ``sensitivity`` (frame) when requested.
     """
     if plot and out is None:
         raise ValueError("plot=True needs an output folder")
@@ -355,11 +425,7 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
     log.info("Isolation Forest: features %s, threshold %.4f (from %s normal scores)", model["feats"],
              model["thr"], "held-out" if ref is not prof.train else "training")
 
-    hold_counts = dict(rule_episodes=0, if_episodes=0, cycles=0)
-    for d, c in hold:
-        hold_counts["rule_episodes"] += _n_episodes(all_rule_events(d, c, prof, cfg), cfg)
-        hold_counts["if_episodes"] += _n_episodes(iforest_events(c, model, cfg), cfg)
-        hold_counts["cycles"] += len(c)
+    hold_counts = episode_counts(hold, prof, model, cfg)
     if hold:
         log.info("held-out normal (%d file(s), %d cycles): rule episodes %d, Isolation Forest episodes %d",
                  len(hold), hold_counts["cycles"], hold_counts["rule_episodes"], hold_counts["if_episodes"])
@@ -384,7 +450,7 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
     sens = _sensitivity(tables, hold, prof, cfg) if sensitivity else None
     if plot:
         _plot(tables, prof, cfg, out)
-    res = dict(summary=summary, holdout=hold_counts, profile=prof, cfg=cfg, events=events)
+    res = dict(summary=summary, holdout=hold_counts, profile=prof, cfg=cfg, events=events, iforest=model)
     if sensitivity:
         res["sensitivity"] = sens
     return res

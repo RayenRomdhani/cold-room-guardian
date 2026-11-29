@@ -80,6 +80,13 @@ def cop(t_evap: float | np.ndarray, t_cond: float | np.ndarray,
     return params.eta_carnot * (t_evap + KELVIN) / (t_cond - t_evap)
 
 
+def quantise(x: np.ndarray, features: TwinFeatures, params: V2Params = V2_PARAMS) -> np.ndarray:
+    """DS18B20 resolution applied to a measured temperature (unchanged if ``quantise`` is off)."""
+    if not features.quantise:
+        return x
+    return np.round(x / params.ds18b20_step) * params.ds18b20_step
+
+
 def _start_hour(room: RoomParams) -> float:
     """Hour of day of the first simulated instant."""
     start = room.START
@@ -218,8 +225,7 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
         else:
             n_t, n_i = np.zeros((n_steps, 3)), np.zeros(n_steps)
         meas = [out[c][:, i] + n_t[:, j] for j, c in enumerate(("T_air", "T_evap", "T_cond"))]
-        if features.quantise:
-            meas = [np.round(m / params.ds18b20_step) * params.ds18b20_step for m in meas]
+        meas = [quantise(m, features, params) for m in meas]
         s_i = out["s"][:, i].astype(int)
         row = dict(base)
         row.update({

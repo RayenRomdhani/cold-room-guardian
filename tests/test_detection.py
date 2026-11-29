@@ -95,6 +95,36 @@ def test_twin_csv_no_ambient_compensation(tmp_path: Path) -> None:
     assert detection.learn_profile(tables, cfg).use_amb is False
 
 
+def test_direct_sensor_gates() -> None:
+    """Inferred door / cut flags count only when the contact was open / mains off in the cycle."""
+    t = np.arange(0.0, 1000.0, 10.0)
+    df = pd.DataFrame(dict(t=t, door=np.where((t >= 100) & (t < 150), 1.0, 0.0),
+                           power_ok=np.where(t >= 700, 0.0, 1.0)))
+    c = pd.DataFrame(dict(start_s=[0.0, 300.0, 600.0], off_start_s=[200.0, 500.0, 650.0],
+                          end_s=[300.0, 600.0, 900.0]))
+    flags = np.ones(3, bool)
+    legacy = detection.gate_flags(df, c, flags, flags, DetectionConfig())
+    assert legacy[0].all() and legacy[1].all()                          # defaults: legacy behaviour
+    cfg = DetectionConfig(door_contact_gates_cycle_rule=True, mains_gates_cut_rule=True)
+    door, cut = detection.gate_flags(df, c, flags, flags, cfg)
+    assert list(door) == [True, False, False] and list(cut) == [False, False, True]
+    no_sensors = df.assign(door=np.nan, power_ok=np.nan)
+    assert all(a.all() for a in detection.gate_flags(no_sensors, c, flags, flags, cfg))
+
+
+def test_direct_cut_rule_gated_by_mains() -> None:
+    """No current and warm air is a cut only while mains_ok == 0 when the gate is on."""
+    t = np.arange(0.0, 600.0, 10.0)
+    df = pd.DataFrame(dict(t=t, door=np.nan, current_A=0.0, T_room=9.0,
+                           power_ok=np.where(t >= 300, 0.0, 1.0)))
+    prof = detection.Profile(pd.DataFrame(), False, 0.0, np.nan, troom_hi=5.0, cur_off_A=0.2,
+                             train=pd.DataFrame(), n_removed=0)
+    legacy = [x for r, x in detection.direct_events(df, prof, DetectionConfig()) if r == "power_cut"]
+    gated = [x for r, x in detection.direct_events(df, prof, DetectionConfig(mains_gates_cut_rule=True))
+             if r == "power_cut"]
+    assert min(legacy) == 0.0 and min(gated) == 300.0
+
+
 def test_cycle_features(demo) -> None:
     d = detection.load(demo[0][0], DetectionConfig())
     c = features.cycle_features(d)

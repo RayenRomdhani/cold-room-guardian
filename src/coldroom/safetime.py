@@ -254,18 +254,22 @@ def method1(x: np.ndarray, y: np.ndarray, cfg: SafeTimeConfig) -> tuple[float, f
 
 
 def room_steps(T0: float, tau: float, T_out: float, cfg: SafeTimeConfig, m_ice: float,
-               hp: float) -> Iterator[tuple[float, float]]:
-    """Room trajectory of the M2/M3 model: ``(t s, T_room)`` every ``sim_dt`` from ``(0, T0)``.
+               hp: float, product: tuple[float, float, float] | None = None
+               ) -> Iterator[tuple[float, float, float]]:
+    """Trajectory of the M2/M3 model: ``(t s, T_room, T_product)`` every ``sim_dt`` from t = 0.
 
     Room (C, UA = C/tau) + ice/water (hp = room-PCM conductance, ice fully frozen at ``t_melt``
     at t = 0). Without ice (``m_ice <= 0`` or ``hp <= 0``) it is the plain first-order warming.
+    ``product = (C_prod, h_ap, P0)`` adds a product node coupled to the room air by ``h_ap``
+    (two-node room; ``cfg.C`` is then the air capacity); without it ``T_product`` is NaN.
     Stops after ``max_sim_h``.
     """
     UA, dt = cfg.C / tau, cfg.sim_dt
     ice = m_ice > 0 and hp > 0
     Qm, mcw = m_ice * cfg.lf, m_ice * cfg.c_water
     T, Tp, frac, t = T0, cfg.t_melt, 0.0, 0.0
-    yield t, T
+    c_prod, h_ap, P = product if product is not None else (np.inf, 0.0, np.nan)
+    yield t, T, P
     while t < cfg.max_sim_h * 3600:
         q = 0.0
         if ice:
@@ -274,18 +278,25 @@ def room_steps(T0: float, tau: float, T_out: float, cfg: SafeTimeConfig, m_ice: 
                 frac += q * dt / Qm                   # melting: PCM stays at T_melt
             else:
                 Tp += q * dt / mcw                    # melted: the water warms up
-        T = T + (UA * (T_out - T) - q) * dt / cfg.C
+        if product is None:
+            T = T + (UA * (T_out - T) - q) * dt / cfg.C
+        else:
+            q_ap = h_ap * (T - P)                     # air -> product
+            T, P = T + (UA * (T_out - T) - q - q_ap) * dt / cfg.C, P + q_ap * dt / c_prod
         t = t + dt
-        yield t, T
+        yield t, T, P
 
 
-def first_crossing(steps: Iterable[tuple[float, float]], t_lim: float) -> float:
-    """Seconds at which a ``(t, T)`` trajectory first reaches ``t_lim`` (linear in the step), else inf."""
+def first_crossing(steps: Iterable[tuple[float, ...]], t_lim: float, k: int = 1) -> float:
+    """Seconds at which item ``k`` of a ``(t, ...)`` trajectory first reaches ``t_lim``
+    (linear inside the step), else inf."""
     it = iter(steps)
-    t_prev, T_prev = next(it)
+    first = next(it)
+    t_prev, T_prev = first[0], first[k]
     if T_prev >= t_lim:
         return 0.0
-    for t, T in it:
+    for row in it:
+        t, T = row[0], row[k]
         if T >= t_lim:
             return t_prev + (t - t_prev) * (t_lim - T_prev) / (T - T_prev)
         t_prev, T_prev = t, T
@@ -529,8 +540,24 @@ def sweep_stats(sw: pd.DataFrame, cfg: SafeTimeConfig) -> pd.DataFrame:
         v = valid[valid.case == name]
         row = dict(case=name, n_valid=len(v), n_total=int((sw.case == name).sum()))
         for k in METHODS:
-            e = (v[f"{k}_min"] - v.truth_min).replace([np.inf, -np.inf], np.nan)
-            row.update({f"{k}_MAE": e.abs().mean(), f"{k}_bias": e.mean(), f"{k}_P90": e.abs().quantile(0.9),
-                        f"{k}_worst_optimistic": max(e.max(), 0.0) if e.notna().any() else np.nan})
+            st = error_stats(v[f"{k}_min"] - v.truth_min)
+            row.update({f"{k}_{s}": st[s] for s in ("MAE", "bias", "P90", "worst_optimistic")})
         out.append(row)
     return pd.DataFrame(out).set_index("case")
+
+
+def error_stats(e: pd.Series) -> dict:
+    """Statistics of estimate - truth errors in minutes (positive = optimistic = unsafe side).
+
+    ``MAE``, ``bias``, ``P90`` (of |error|) and ``worst_optimistic`` (largest positive error, 0 if
+    none) use the finite errors. An infinite estimate against a finite truth (limit never reached
+    in the forward model) is an optimistic error: it counts in ``pct_optimistic`` (share of the
+    non-NaN errors, in %) and in ``n_inf``. ``n`` = non-NaN errors.
+    """
+    e = pd.Series(e, dtype=float)
+    f = e.replace([np.inf, -np.inf], np.nan)
+    known = e.dropna()
+    return dict(MAE=f.abs().mean(), bias=f.mean(), P90=f.abs().quantile(0.9),
+                worst_optimistic=max(f.max(), 0.0) if f.notna().any() else np.nan,
+                pct_optimistic=100.0 * float((known > 0).mean()) if len(known) else np.nan,
+                n_inf=int(np.isposinf(known).sum()), n=len(known))
