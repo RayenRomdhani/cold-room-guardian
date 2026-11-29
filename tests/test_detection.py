@@ -53,6 +53,18 @@ def test_pipeline_reproduces_legacy(result: dict) -> None:
     assert result["cfg"].duty_rel == hold_ref["duty_rel_calibrated"]
     assert set(result["events"]) == set(ref.index)
     assert all(isinstance(t, float) for ev in result["events"].values() for _, t in ev)
+    onset = 12.0 * 3600
+    assert any(r == "door_open" and t >= onset for r, t in result["events"]["door_open"])
+
+
+def test_sensitivity_table(demo) -> None:
+    normal, faults, hold = demo
+    cfg = DetectionConfig()
+    got = detection.run_pipeline(normal, faults[:1], hold[:1], cfg, sensitivity=True)
+    table = got["sensitivity"]
+    assert list(table.fault.unique()) == [faults[0][0]]
+    assert list(table.value) == list(cfg.sweep[faults[0][0]][1])
+    assert "sensitivity" not in detection.run_pipeline(normal, faults[:1], hold[:1], cfg)
 
 
 def test_writes_outputs(tmp_path: Path, demo) -> None:

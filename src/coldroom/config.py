@@ -95,6 +95,26 @@ class DetectionConfig:
     if_quantile: float = 0.005     # Isolation Forest: score quantile used as threshold
     cooldown_h: float = 6.0        # events closer than this belong to the same alarm episode
     drop_first_cycle: bool = True  # drop the start-up cycle of each normal file
+    # The settings below are hard-coded in legacy step 4 (not tunable there either).
+    min_profile_cycles: int = 5    # legacy step 4: fewest normal cycles to learn a profile
+    min_slope_cycles: int = 30     # legacy step 4: fewest clean cycles to fit the ambient duty slope
+    amb_std_min_C: float = 0.5     # legacy step 4: ambient spread needed for the duty slope
+    troom_percentile: float = 99.9  # legacy step 4: percentile of normal T_room for the direct cut rule
+    cur_off_frac: float = 0.2      # legacy step 4: "no current" = this fraction of the median ON current
+    if_n_estimators: int = 300     # legacy step 4: Isolation Forest trees
+    if_seed: int = 0               # legacy step 4: Isolation Forest random_state
+    min_ref_cycles: int = 100      # legacy step 4: held-out cycles needed to set the forest threshold
+    warn_cycles: int = 30          # legacy step 4: warn below this many normal cycles
+    duty_rel_candidates: tuple[float, ...] = (0.10, 0.15, 0.20, 0.25, 0.30)   # legacy step 4
+    floor_rel: dict[str, float] = field(default_factory=lambda: {
+        "t_on_min": 0.02, "t_off_min": 0.02, "pulldown_C_min": 0.02})   # legacy step 4: sigma >= 2 % of median
+    floor_abs: dict[str, float] = field(default_factory=lambda: {
+        "duty_c": 0.01, "T_cond_eff": 0.5, "T_evap_on": 0.5})           # legacy step 4: absolute sigma floor
+    sweep: dict[str, tuple[str, tuple[float, ...]]] = field(default_factory=lambda: {
+        "fouled_condenser": ("duty_rel", (0.10, 0.15, 0.20, 0.25)),
+        "refrigerant_leak": ("k_leak", (2.0, 3.0, 4.0)),
+        "door_open": ("k_event", (3.0, 4.0, 5.0)),
+        "power_cut": ("k_event", (3.0, 4.0, 5.0))})                      # legacy step 4: sensitivity sweep
 
 
 @dataclass(frozen=True)

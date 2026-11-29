@@ -15,13 +15,13 @@ from __future__ import annotations
 import logging
 import warnings
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from coldroom.config import DetectionConfig
+from coldroom.config import SCENARIOS, DetectionConfig
 from coldroom.features import CYCLE_COLS, cycle_features, derive, slope_down
 from coldroom.io import DETECTION_ROLES, normalise
 
@@ -30,16 +30,9 @@ log = logging.getLogger(__name__)
 Source = str | Path | pd.DataFrame
 Event = tuple[str, float]
 
-KNOWN_FAULTS = ["fouled_condenser", "refrigerant_leak", "door_open", "power_cut"]
+KNOWN_FAULTS = [name for name in SCENARIOS if name != "normal"]
 PROFILE_FEATS = ["t_on_min", "t_off_min", "duty_c", "pulldown_C_min", "T_cond_eff", "T_evap_on"]
 IF_FEATS = PROFILE_FEATS
-FLOOR_REL = {"t_on_min": 0.02, "t_off_min": 0.02, "pulldown_C_min": 0.02}   # sigma >= 2 % of the median
-FLOOR_ABS = {"duty_c": 0.01, "T_cond_eff": 0.5, "T_evap_on": 0.5}            # ... or an absolute floor
-DUTY_REL_CANDIDATES = (0.10, 0.15, 0.20, 0.25, 0.30)
-SWEEP = {"fouled_condenser": ("duty_rel", [0.10, 0.15, 0.20, 0.25]),
-         "refrigerant_leak": ("k_leak", [2.0, 3.0, 4.0]),
-         "door_open": ("k_event", [3.0, 4.0, 5.0]),
-         "power_cut": ("k_event", [3.0, 4.0, 5.0])}
 
 
 # =============== loading ===============
@@ -66,7 +59,7 @@ def load(src: Source, cfg: DetectionConfig) -> pd.DataFrame:
 
 
 # =============== normal profile (robust) ===============
-def _stats(df: pd.DataFrame, cols: Sequence[str]) -> pd.DataFrame:
+def _stats(df: pd.DataFrame, cols: Sequence[str], cfg: DetectionConfig) -> pd.DataFrame:
     rows = {}
     for f in cols:
         x = df[f].dropna()
@@ -75,7 +68,7 @@ def _stats(df: pd.DataFrame, cols: Sequence[str]) -> pd.DataFrame:
             continue
         med = float(x.median())
         mad_sd = 1.4826 * float(np.median(np.abs(x - med)))
-        floor = FLOOR_REL[f] * abs(med) if f in FLOOR_REL else FLOOR_ABS.get(f, 0.0)
+        floor = cfg.floor_rel[f] * abs(med) if f in cfg.floor_rel else cfg.floor_abs.get(f, 0.0)
         rows[f] = dict(median=med, mad_sd=mad_sd, std=float(x.std()), sd_used=max(mad_sd, floor))
     return pd.DataFrame(rows).T
 
@@ -93,14 +86,28 @@ def _disturbed(door: np.ndarray, cut: np.ndarray) -> np.ndarray:
     return ev | np.r_[False, ev[:-1]]           # the event cycle and the recovery cycle after it
 
 
+@dataclass
 class Profile:
     """Learned normal behaviour: robust statistics plus ambient compensation and direct-sensor levels."""
 
-    def __init__(self, stats: pd.DataFrame, use_amb: bool, slope: float, amb_mean: float, troom_hi: float,
-                 cur_off: float, train: pd.DataFrame, n_removed: int) -> None:
-        self.stats, self.mu, self.sd = stats, stats["median"], stats["sd_used"]
-        self.use_amb, self.slope, self.amb_mean = use_amb, slope, amb_mean
-        self.troom_hi, self.cur_off_A, self.train, self.n_removed = troom_hi, cur_off, train, n_removed
+    stats: pd.DataFrame
+    use_amb: bool
+    slope: float
+    amb_mean: float
+    troom_hi: float
+    cur_off_A: float
+    train: pd.DataFrame
+    n_removed: int
+
+    @property
+    def mu(self) -> pd.Series:
+        """Median of each profile feature."""
+        return self.stats["median"]
+
+    @property
+    def sd(self) -> pd.Series:
+        """Spread (robust, floored) of each profile feature."""
+        return self.stats["sd_used"]
 
     def derive(self, c: pd.DataFrame) -> pd.DataFrame:
         """Add the ambient-corrected columns to a cycle table."""
@@ -111,25 +118,25 @@ def learn_profile(tables: Sequence[tuple[pd.DataFrame, pd.DataFrame]], cfg: Dete
     """Learn the normal profile from a list of (normalised frame, cycle table) of NORMAL files."""
     parts = [(c.iloc[1:] if cfg.drop_first_cycle else c) for _, c in tables if len(c) > 1]
     train = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=CYCLE_COLS)
-    if len(train) < 5:
-        raise ValueError("fewer than 5 normal cycles: cannot learn a profile")
+    if len(train) < cfg.min_profile_cycles:
+        raise ValueError(f"fewer than {cfg.min_profile_cycles} normal cycles: cannot learn a profile")
     use_amb = bool(train.T_amb_on.notna().all())
     amb_mean = float(train.T_amb_on.mean()) if use_amb else np.nan
     # pass 1: remove one-off disturbances (robust statistics tolerate them), pass 2: final profile
     t1 = derive(train, use_amb, 0.0, amb_mean)
-    st1 = _stats(t1, ["t_on_min", "t_off_min", "pulldown_C_min"])
+    st1 = _stats(t1, ["t_on_min", "t_off_min", "pulldown_C_min"], cfg)
     door, cut = event_flags(t1, st1["median"], st1["sd_used"], cfg)
     dist = _disturbed(door, cut)
     clean = train[~dist].reset_index(drop=True)
     slope = 0.0
-    if use_amb and clean.T_amb_on.std() > 0.5 and len(clean) >= 30:
+    if use_amb and clean.T_amb_on.std() > cfg.amb_std_min_C and len(clean) >= cfg.min_slope_cycles:
         slope = float(np.polyfit(clean.T_amb_on - amb_mean, clean.duty, 1)[0])
     clean = derive(clean, use_amb, slope, amb_mean)
-    stats = _stats(clean, PROFILE_FEATS)
+    stats = _stats(clean, PROFILE_FEATS, cfg)
     hi = [df.T_room[df.t >= c.end_s.iloc[0]].to_numpy() for df, c in tables if len(c)]
-    troom_hi = float(np.percentile(np.concatenate(hi), 99.9) + cfg.cut_margin_C)
+    troom_hi = float(np.percentile(np.concatenate(hi), cfg.troom_percentile) + cfg.cut_margin_C)
     cur = pd.concat([df.current_A[df.compressor_on == 1] for df, _ in tables])
-    cur_off = 0.2 * float(cur.median()) if cur.notna().any() else np.nan
+    cur_off = cfg.cur_off_frac * float(cur.median()) if cur.notna().any() else np.nan
     return Profile(stats, use_amb, slope, amb_mean, troom_hi, cur_off, clean, int(dist.sum()))
 
 
@@ -212,7 +219,8 @@ def train_iforest(train: pd.DataFrame, ref: pd.DataFrame, cfg: DetectionConfig) 
     feats = [f for f in IF_FEATS if train[f].notna().any()]
     fill = train[feats].median()
     scaler = StandardScaler().fit(train[feats].fillna(fill))
-    iso = IsolationForest(n_estimators=300, contamination="auto", random_state=0)
+    iso = IsolationForest(n_estimators=cfg.if_n_estimators, contamination="auto",
+                          random_state=cfg.if_seed)
     iso.fit(scaler.transform(train[feats].fillna(fill)))
     thr = float(np.quantile(iso.decision_function(scaler.transform(ref[feats].fillna(fill))), cfg.if_quantile))
     return dict(feats=feats, fill=fill, scaler=scaler, iso=iso, thr=thr)
@@ -268,24 +276,33 @@ def summarise(name: str, start_h: float | None, ev: Sequence[Event], ev_if: Sequ
                 note="" if start_h is not None else "no onset given: delay measured from first row")
 
 
+def _n_episodes(ev: Sequence[Event], cfg: DetectionConfig, rule: str | None = None) -> int:
+    """Number of alarm episodes in ``ev`` (of one ``rule``, or of all rules)."""
+    eps = episodes(ev, cfg.cooldown_h * 3600)
+    return len(eps.get(rule, [])) if rule else sum(len(v) for v in eps.values())
+
+
+def _rule_episodes(hold: Sequence[tuple[pd.DataFrame, pd.DataFrame]], prof: Profile, cfg: DetectionConfig,
+                   rule: str) -> int:
+    """Alarm episodes of one rule over the held-out NORMAL recordings."""
+    return sum(_n_episodes(all_rule_events(df, c, prof, cfg), cfg, rule) for df, c in hold)
+
+
 def calibrate_duty_rel(hold: Sequence[tuple[pd.DataFrame, pd.DataFrame]], prof: Profile,
                        cfg: DetectionConfig) -> float:
     """Smallest duty_rel with no fouled-condenser alarm on held-out NORMAL data."""
-    for rel in DUTY_REL_CANDIDATES:
-        c2 = replace(cfg, duty_rel=rel)
-        n = sum(len(episodes([e for e in all_rule_events(df, c, prof, c2) if e[0] == "fouled_condenser"],
-                             cfg.cooldown_h * 3600).get("fouled_condenser", [])) for df, c in hold)
-        if n == 0:
+    for rel in cfg.duty_rel_candidates:
+        if _rule_episodes(hold, prof, replace(cfg, duty_rel=rel), "fouled_condenser") == 0:
             return rel
-    warnings.warn(f"duty_rel: every candidate up to {DUTY_REL_CANDIDATES[-1]} gives false alarms "
+    warnings.warn(f"duty_rel: every candidate up to {cfg.duty_rel_candidates[-1]} gives false alarms "
                   "on the held-out normal data")
-    return DUTY_REL_CANDIDATES[-1]
+    return cfg.duty_rel_candidates[-1]
 
 
 # =============== pipeline ===============
 def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, float | None]],
                  holdout: Sequence[Source], cfg: DetectionConfig, auto_duty: bool = False,
-                 out: Path | None = None, plot: bool = False) -> dict:
+                 out: Path | None = None, plot: bool = False, sensitivity: bool = False) -> dict:
     """Learn the normal profile, run the rules and the Isolation Forest on every fault recording.
 
     Args:
@@ -298,10 +315,12 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
         out: folder for ``normal_profile.csv``, ``cycles_<fault>.csv``, ``detection_summary.csv``
             (and the figure); nothing is written when None.
         plot: save ``detection_features.png`` (needs ``out``).
+        sensitivity: also return the table of detection delay and held-out false episodes of each
+            rule at the alternative thresholds of ``cfg.sweep`` (informational; not used to tune).
 
     Returns:
         ``summary`` (frame indexed by fault), ``holdout`` (counts), ``profile``, ``cfg`` (with the
-        calibrated ``duty_rel``) and ``events`` (fault -> list of ``(rule, t_s)``).
+        calibrated ``duty_rel``) and ``events`` (fault -> list of ``(rule, t_s)``); plus ``sensitivity`` (frame) when requested.
     """
     if plot and out is None:
         raise ValueError("plot=True needs an output folder")
@@ -315,8 +334,8 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
              len(prof.train), len(nd), prof.n_removed, prof.stats.round(4))
     log.info("ambient compensation: %s; T_room alarm level %.2f; no-current level %.2f A",
              f"on (duty slope {prof.slope:.4f}/degC)" if prof.use_amb else "off", prof.troom_hi, prof.cur_off_A)
-    if len(prof.train) < 30:
-        log.warning("fewer than 30 normal cycles - the profile and the Isolation Forest are unreliable")
+    if len(prof.train) < cfg.warn_cycles:
+        log.warning("fewer than %d normal cycles - the profile and the Isolation Forest are unreliable", cfg.warn_cycles)
     if out is not None:
         prof.stats.round(4).to_csv(out / "normal_profile.csv")
 
@@ -331,18 +350,15 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
         log.info("duty_rel = %.2f (no held-out normal files to calibrate it)", cfg.duty_rel)
 
     ref = pd.concat([c.iloc[1:] for _, c in hold], ignore_index=True) if hold else prof.train
-    ref = ref if len(ref) >= 100 else prof.train
+    ref = ref if len(ref) >= cfg.min_ref_cycles else prof.train
     model = train_iforest(prof.train, ref, cfg)
     log.info("Isolation Forest: features %s, threshold %.4f (from %s normal scores)", model["feats"],
              model["thr"], "held-out" if ref is not prof.train else "training")
 
-    cooldown_s = cfg.cooldown_h * 3600
     hold_counts = dict(rule_episodes=0, if_episodes=0, cycles=0)
     for d, c in hold:
-        hold_counts["rule_episodes"] += sum(len(v) for v in episodes(all_rule_events(d, c, prof, cfg),
-                                                                     cooldown_s).values())
-        hold_counts["if_episodes"] += sum(len(v) for v in episodes(iforest_events(c, model, cfg),
-                                                                   cooldown_s).values())
+        hold_counts["rule_episodes"] += _n_episodes(all_rule_events(d, c, prof, cfg), cfg)
+        hold_counts["if_episodes"] += _n_episodes(iforest_events(c, model, cfg), cfg)
         hold_counts["cycles"] += len(c)
     if hold:
         log.info("held-out normal (%d file(s), %d cycles): rule episodes %d, Isolation Forest episodes %d",
@@ -365,30 +381,31 @@ def run_pipeline(normal: Sequence[Source], faults: Sequence[tuple[str, Source, f
         summary.to_csv(out / "detection_summary.csv")
     log.info("detection summary (delay in hours after fault start)\n%s", summary)
 
-    _sensitivity(tables, hold, prof, cfg)
+    sens = _sensitivity(tables, hold, prof, cfg) if sensitivity else None
     if plot:
         _plot(tables, prof, cfg, out)
-    return dict(summary=summary, holdout=hold_counts, profile=prof, cfg=cfg, events=events)
+    res = dict(summary=summary, holdout=hold_counts, profile=prof, cfg=cfg, events=events)
+    if sensitivity:
+        res["sensitivity"] = sens
+    return res
 
 
 def _sensitivity(tables: dict, hold: Sequence[tuple[pd.DataFrame, pd.DataFrame]], prof: Profile,
-                 cfg: DetectionConfig) -> None:
-    """Log, for each rule, the detection delay and held-out false episodes at other thresholds."""
-    if not log.isEnabledFor(logging.INFO):
-        return
+                 cfg: DetectionConfig) -> pd.DataFrame:
+    """Per rule and alternative threshold: detection delay (h) and held-out false episodes."""
+    rows = []
     for name, (d, c, start_h) in tables.items():
-        if name not in SWEEP:
+        if name not in cfg.sweep:
             continue
-        param, values = SWEEP[name]
+        param, values = cfg.sweep[name]
         t0 = (start_h or 0.0) * 3600
         for v in values:
             c2 = replace(cfg, **{param: v})
             hits = sorted(t for r, t in all_rule_events(d, c, prof, c2) if r == name and t >= t0)
-            fa = sum(len(episodes([e for e in all_rule_events(hd, hc, prof, c2) if e[0] == name],
-                                  cfg.cooldown_h * 3600).get(name, [])) for hd, hc in hold)
-            log.info("sensitivity %s: %s=%s -> %s%s", name, param, v,
-                     f"detected after {(hits[0] - t0) / 3600:.2f} h" if hits else "not detected",
-                     f", held-out false episodes: {fa}" if hold else "")
+            rows.append(dict(fault=name, param=param, value=v,
+                             delay_h=round((hits[0] - t0) / 3600, 2) if hits else None,
+                             holdout_false_episodes=_rule_episodes(hold, prof, c2, name) if hold else None))
+    return pd.DataFrame(rows, columns=["fault", "param", "value", "delay_h", "holdout_false_episodes"])
 
 
 def _plot(tables: dict, prof: Profile, cfg: DetectionConfig, out: Path) -> None:

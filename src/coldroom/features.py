@@ -12,7 +12,10 @@ CYCLE_COLS = ["start_s", "off_start_s", "end_s", "t_on_min", "t_off_min", "duty"
 
 
 def slope_down(t: np.ndarray, T: np.ndarray, a: int, b: int) -> float:
-    """Cooling rate (degC/min, positive = cooling) from a straight-line fit over samples a..b-1."""
+    """Cooling rate (degC/min, positive = cooling) from a straight-line fit over samples a..b-1.
+
+    Returns nan when fewer than 3 samples are available.
+    """
     if b - a < 3:
         return np.nan
     return -np.polyfit((t[a:b] - t[a]) / 60.0, T[a:b], 1)[0]
