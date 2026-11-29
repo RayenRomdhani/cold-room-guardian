@@ -51,12 +51,16 @@ def test_product_lags_air() -> None:
 
 
 def test_fouling_raises_power() -> None:
-    def mean_on_power(scenario: str) -> float:
-        df = twin_v2.simulate(scenario, hours=HOURS)
-        sel = (df["compressor_on"] == 1) & (df["t_s"] > 12 * 3600)
-        return float(df.loc[sel, "P_el_W"].mean())
+    def energy_and_on_power(scenario: str) -> tuple[float, float]:
+        df = twin_v2.simulate(scenario, hours=48)
+        day2 = df[df["t_s"] > 24 * 3600]
+        kwh = float(day2["P_el_W"].sum() * ROOM.dt / 3.6e6)
+        return kwh, float(day2.loc[day2["compressor_on"] == 1, "P_el_W"].mean())
 
-    assert mean_on_power("fouled_condenser") > 1.05 * mean_on_power("normal")
+    kwh_n, p_n = energy_and_on_power("normal")
+    kwh_f, p_f = energy_and_on_power("fouled_condenser")
+    assert kwh_f > 1.10 * kwh_n
+    assert p_f > p_n
 
 
 def test_duty_rises_with_ambient() -> None:

@@ -8,10 +8,10 @@ v2 = the team's v1 twin (:mod:`coldroom.twin`) plus physics that can each be swi
   air; the thermostat and the ``T_room`` probe read the air; ``T_prod_true`` is the food node.
 * ``cop_power``: compressor electrical power from a Carnot-fraction COP evaluated at the
   evaporating (``TE_ON``) and condensing (``TC_ON`` + fault offset + ambient offset) temperatures.
-  The compressor moves the refrigerant mass flow of its rated capacity ``Qc`` whatever the
-  condenser state, so ``P_comp = Qc / COP``. A fouled condenser therefore loses delivered capacity
-  (v1 fault, less refrigerating effect per kg) *and* draws more power (higher lift). Current is
-  ``P_comp / (V_supply * PF)``.
+  ``P_comp = Q_cool / COP`` with ``Q_cool`` the cooling actually delivered (to the air and, when
+  present, to PCM refreezing; fault-derated). A fouled condenser lowers both Q_cool and COP, so
+  the power while running rises slightly and the daily energy rises through the longer duty.
+  Current is ``P_comp / (V_supply * PF)``.
 * ``summer_ambient``: ``T_out(t)`` follows a daily cosine from the Tunis-Carthage August normals;
   the condensing temperature follows the ambient with v1's constant approach (TC_ON - T_out).
 * ``defrost``: timer defrost; compressor forced off, part of the heater power into the air,
@@ -172,7 +172,7 @@ def simulate_batch(scenario: str, n_runs: int, pcm_kg: float = 0.0, hours: float
 
         # electrical power and compressor current
         if features.cop_power:
-            p_comp = room.Qc / cop(room.TE_ON, tc_run, params)
+            p_comp = qc / cop(room.TE_ON, tc_run, params)   # delivered (air + PCM) cooling
             i_run = p_comp / (params.V_supply * params.PF)
         else:
             i_run = room.I_ON

@@ -187,20 +187,20 @@ class V2Params:
     # (Carnot COP 263.15/55 = 4.78): COP 795/540 = 1.47 -> 0.308 [23]; 945/555 = 1.70 -> 0.356 [24];
     # mean 0.33 (computed).
     eta_carnot: float = 0.33
-    # source: IEC 60038 nominal low-voltage supply 230 V; Danfoss datasheets [23],[24] rated
-    # 220-240 V 50 Hz.
+    # source: research.md [42], IEC 60038 nominal low-voltage supply 230 V; Danfoss datasheets
+    # [23],[24] rated 220-240 V 50 Hz.
     V_supply: float = 230.0   # V
     # source: research.md 4, refs [23],[24] (computed, assuming the running current is quoted at
     # 230 V): PF = P_in / (V I) = 540/(230 x 3.37) = 0.70 [23]; 555/(230 x 2.76) = 0.87 [24];
     # mean 0.79.
     PF: float = 0.79
-    # source: WMO Climatological Standard Normals 1991-2020, station TUNIS_CARTHAGE (WMO 60715),
-    # NCEI accession 0253808, file TunisCarthage_60715.csv: August (warmest month) mean daily
+    # source: research.md [40], WMO Climatological Standard Normals 1991-2020, station
+    # TUNIS_CARTHAGE (WMO 60715), NCEI accession 0253808, file TunisCarthage_60715.csv: August (warmest month) mean daily
     # max 34.5 degC, mean daily min 22.9 degC, daily mean 28.7 degC. T_out_mean = (34.5 + 22.9)/2.
     # ASSUMPTION: the room and its condenser sit in an unconditioned back room / kitchen yard, so
     # the ambient equals the outdoor shade temperature (no building damping, no kitchen heat gains).
     T_out_mean: float = 28.7  # degC
-    # source: same WMO normals, amplitude = (34.5 - 22.9)/2 = 5.8 K.
+    # source: same WMO normals [40], amplitude = (34.5 - 22.9)/2 = 5.8 K.
     T_out_amp: float = 5.8    # K
     # ASSUMPTION: daily maximum in mid-afternoon (15:00 local); the normals give no hour.
     T_out_peak_h: float = 15.0  # h
@@ -220,7 +220,7 @@ class V2Params:
     defrost_first_h: float = 2.0  # h
     # ASSUMPTION: evaporator probe target during defrost = typical termination thermostat setting.
     defrost_end_C: float = 10.0   # degC
-    # source: Maxim Integrated DS18B20 datasheet, 12-bit resolution = 0.0625 degC.
+    # source: research.md [41], DS18B20 datasheet, 12-bit resolution = 0.0625 degC.
     ds18b20_step: float = 0.0625  # degC
     # ASSUMPTION: 3 min anti-short-cycle (minimum OFF) delay, the usual default of commercial
     # refrigeration controllers; protects the compressor from restarting against high head pressure.
