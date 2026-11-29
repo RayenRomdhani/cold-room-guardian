@@ -6,10 +6,13 @@ Definitions (docs/interfaces.md 1 columns):
   closed row (or the end of the file);
 * power cut = a run of ``mains_ok == 0``; its minutes are the time until the first powered row
   (or the end of the file). Both are counted on the day they start;
-* alerts = alerts of ``alerts`` whose ``time`` falls on that day.
+* alerts = alerts of ``alerts`` whose ``time`` falls on that day. The log records the alerts
+  SENT, so pass the output of :meth:`coldroom.alerts.Deduplicator.filter`, not the raw
+  ``alerts_for`` list (which may hold repeats the bot never sent).
 
 Timestamps follow :func:`coldroom.io.read_common`: ISO dates (strings or parsed) give calendar
-days; numeric seconds since boot give day ``0, 1, ...`` since boot.
+days; numeric seconds since boot give day ``0, 1, ...`` since boot (pass the same alerts, made
+without ``boot_time``).
 """
 from __future__ import annotations
 
@@ -39,7 +42,10 @@ def _episodes(flag: np.ndarray, t: np.ndarray, day: pd.Series) -> pd.DataFrame:
 
 
 def daily_log(df: pd.DataFrame, alerts: list[Alert] | None = None) -> pd.DataFrame:
-    """Per day: T_room min/max/mean, door openings (count, minutes), power cuts (count, minutes), alerts."""
+    """Per day: T_room min/max/mean, door openings (count, minutes), power cuts (count, minutes), alerts.
+
+    ``alerts`` = the alerts sent, i.e. the output of ``Deduplicator.filter``.
+    """
     d = df.reset_index(drop=True)
     t, day = _days(d)
     temp = d["T_room"].astype(float).groupby(day.to_numpy())

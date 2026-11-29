@@ -1,4 +1,4 @@
-# Cold-Room Guardian — Interface contract (v1.0, 29 Nov 2026)
+# Cold-Room Guardian — Interface contract (v1.1, 29 Nov 2026; v1.1 adds optional alert fields only)
 
 Who uses this: the dashboard + Telegram team (Streamlit), the firmware (ESP32 / Wokwi) and the
 digital twin. If everyone sticks to this page, the pieces plug together without waiting on each other.
@@ -75,23 +75,31 @@ Schema: [`schemas/event.json`](schemas/event.json), example: [`examples/event.js
 `event` ∈ `power_cut`, `power_back`, `door_open`, `door_alarm` (door open > 2 min), `no_cooling`
 (mains present, compressor off, T_room > setpoint + 2 °C for 10 min).
 
+Note for the firmware `no_cooling` event: a timer defrost also stops the compressor for longer than
+10 min (20 min in the twin), so the rule as written fires on every defrost. The Python alert
+(`coldroom.alerts`) excuses rows where T_evap is more than 1 °C above T_room (heater on), but only
+for up to 30 min per defrost (20 min defrost + 10 min drip time, both ASSUMPTIONS in
+`AlertConfig`). After that a stuck heater still raises `no_cooling`. The firmware should do the same.
+
 ### 2.4 `guardian/alerts` — the alert record (also returned by the Python API)
 Schema: [`schemas/alert.json`](schemas/alert.json). Examples: [`alert_power_cut.json`](examples/alert_power_cut.json),
 [`alert_door_alarm.json`](examples/alert_door_alarm.json), [`alert_maintenance.json`](examples/alert_maintenance.json).
 ```json
 {
-  "id": "room-1-power_cut-2026-11-26T12:00:30",
+  "id": "room-1-power_cut-2026-11-26T12:10:30",
   "type": "power_cut",
   "severity": "critical",
-  "time": "2026-11-26T12:00:30",
+  "time": "2026-11-26T12:10:30",
   "room": "room-1",
   "value": 3.4,
   "unit": "°C",
   "safe_time_min": 162.0,
   "safe_time_lo_min": 140.0,
   "safe_time_hi_min": 181.0,
-  "message": "Power cut detected at 12:00. Estimated safe time: 2 h 42 min. Keep the door closed.",
-  "action": "Keep the door closed."
+  "message": "Power cut detected at 12:00. Estimated safe time: 2 h 42 min (safe until 14:42). Keep the door closed.",
+  "action": "Keep the door closed.",
+  "air_safe_time_min": 95.0,
+  "cut_start": "2026-11-26T12:00:30"
 }
 ```
 (Numbers in this example are illustrative only, not results.)
@@ -103,16 +111,31 @@ Schema: [`schemas/alert.json`](schemas/alert.json). Examples: [`alert_power_cut.
 | severity | `info`, `warning`, `critical` | green / orange / red on the dashboard |
 | time | ISO 8601 | |
 | value, unit | number or null, string | the key value shown in the message |
-| safe_time_min / _lo_min / _hi_min | number or null | only for power-cut alerts: estimate and uncertainty band |
-| message | string | plain language, ready to send as is (wording from the Group 4 brief) |
+| safe_time_min / _lo_min / _hi_min | number or null | only for `power_cut` and `safe_time_low`: estimate and uncertainty band, in **minutes from `cut_start`** (not from `time`). It is the **food** safe time (product reaches 8 °C) when a product forecast is available, else the air safe time |
+| message | string | plain language, ready to send as is (wording from the Group 4 brief). The power_cut message also gives the clock time, "safe until HH:MM" (rounded down) |
 | action | string | the one thing the owner should do |
+| air_safe_time_min | number or null | optional (added in v1.1): minutes from `cut_start` until the room **air** reaches 8 °C. It equals `safe_time_min` when there is no product forecast |
+| cut_start | string or null | optional (added in v1.1): ISO time of the start of the cut, for `power_cut`, `safe_time_low` and `power_back`; null otherwise |
+
+Timing of `power_cut`: the alert is emitted once, `window_min` (10 min) after the start of the cut,
+when the safe-time forecast exists. It is computed from the data up to that instant only, so its
+`id` is stable when the analysis is re-run on a growing log. Before that, the immediate notice is the
+firmware `guardian/events` `power_cut` event. If the power returns within those 10 min, no
+`power_cut` alert is emitted; the `power_back` alert reports the cut. `safe_time_low` fires when the
+time left (`safe_time_min` − minutes since `cut_start`) falls below 30 min (ASSUMPTION) while the cut
+lasts.
+
+Firmware frames whose `timestamp` is seconds since boot: unless `alerts_for(..., boot_time=...)` is
+given, `time`, `cut_start` and `id` hold seconds since boot as text (e.g. `"43810"`), not ISO 8601.
 
 Severity per type: `power_cut`, `no_cooling`, `safe_time_low` → critical; `door_alarm`, `maintenance_*` →
 warning; `power_back` → info.
 
 De-duplication rule (bot and dashboard): do not send the same `type` for the same `room` again until the
 situation changed (a different type was raised for that room, e.g. `power_back` after `power_cut`) or
-15 minutes (900 s) have passed. The Python helper `coldroom.alerts.Deduplicator` implements this.
+15 minutes (900 s) have passed. An alert whose `id` was already received is always dropped first:
+re-running the analysis on a growing log returns the earlier alerts again with the same ids. The
+Python helper `coldroom.alerts.Deduplicator` implements both rules.
 
 ---
 
@@ -123,10 +146,10 @@ situation changed (a different type was raised for that room, e.g. `power_back` 
 | `coldroom.io.read_common(path)` | DataFrame in the CSV format above (timestamp parsed) |
 | `coldroom.twin.simulate(scenario, pcm_kg=0.0, seed=1)` | DataFrame of a full simulated scenario |
 | `coldroom.twin.stream(scenario, pcm_kg=0.0, speed=60.0)` | generator of row dicts, paced for a live demo (speed 60 = 1 simulated minute per second) |
-| `coldroom.alerts.alerts_for(df)` | list of alert records (§2.4) for a DataFrame |
+| `coldroom.alerts.alerts_for(df)` | list of alert records (§2.4) for a DataFrame; optional `detections`, `forecaster` (default: air safe time; `coldroom.alerts.with_product(...)` for the food safe time), `room`, `boot_time` |
 | `coldroom.alerts.Deduplicator(min_interval_s=900).filter(alerts)` | alerts that should actually be sent |
 | `coldroom.safetime.forecast(df, t_cut_s, m_ice, tau_info, cfg)` | dict with `Mc_min` (conservative safe time), `M2_lo_min`, `M2_hi_min` |
-| `coldroom.haccp.daily_log(df, alerts=None)` | DataFrame per day: T min/max/mean, door openings (count, minutes), power cuts (count, minutes), alerts count |
+| `coldroom.haccp.daily_log(df, alerts=None)` | DataFrame per day: T min/max/mean, door openings (count, minutes), power cuts (count, minutes), alerts count (pass the alerts sent, i.e. the `Deduplicator` output) |
 
 Until these exist (being built now), code against the CSV files and the JSON examples above; the names
 will not change.

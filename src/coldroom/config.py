@@ -389,6 +389,9 @@ class RestartParams:
     pre_window_h: float = 6.0      # choice: pre-cut (diversified) mean demand window
     post_h: float = 6.0            # choice: simulated hours after the power comes back
     seed: int = 1                  # room i uses twin seed ``seed + i``
+    # ASSUMPTION: per-room defrost offset of the "staggered defrost" variant; 30 min > the 20 min
+    # defrost (V2Params.defrost_min), so no two rooms defrost at the same time.
+    defrost_offset_min: float = 30.0
 
 
 @dataclass(frozen=True)
@@ -404,10 +407,12 @@ class ImpactScenarioParams:
     # ASSUMPTION: with the monitor the owner cleans the condenser 1 day after fouling starts
     # (detection delay plus reaction). Replace with the evaluated detection delay when reported.
     detect_delay_days: float = 1.0
-    # ASSUMPTION, NOT SOURCED: value of the stock in one room (TND). research.md 5c found no
-    # published food-loss figure for the 2026 cuts; replace with the owner's own stock value.
-    product_value_TND: float = 1000.0
-    twin_runs: int = 5             # choice: v2 twin runs averaged for the kWh/day
+    # Sensitivity of the twin-room saving to the unnoticed period (days; ASSUMPTIONS, not sourced).
+    unnoticed_days_sensitivity: tuple[float, ...] = (30.0, 90.0, 180.0)
+    # Optional OWNER INPUT: value of the stock in one room (TND). None = not given; then only the
+    # break-even stock value is reported (research.md 5c found no published food-loss figure).
+    stock_value_TND: float | None = None
+    twin_runs: int = 5            # choice: v2 twin runs averaged for the kWh/day
     twin_seed: int = 500           # choice: seed of those runs (block not used elsewhere)
     twin_hours: float = 24.0       # h, length of each run (one day)
     months_per_year: float = 12.0
@@ -432,6 +437,10 @@ class AlertConfig:
     # probe reading more than 1 degC above the room air; those rows are not no_cooling. Without
     # it every timer defrost of the v2 twin (20 min > 10 min) raises a false no_cooling.
     defrost_evap_above_C: float = 1.0
+    # ASSUMPTION: a defrost-like run (above) is excused for at most 30 min = the twin's timer
+    # defrost (V2Params.defrost_min, 20 min) + 10 min drip time (ASSUMPTION). A heater stuck on
+    # longer stops being excused, so no_cooling can still fire.
+    defrost_max_min: float = V2Params.defrost_min + 10.0
 
 
 IMPACT = ImpactAssumptions()

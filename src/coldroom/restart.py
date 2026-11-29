@@ -10,36 +10,47 @@ as is, including its anti-short-cycle minimum OFF time.
 * Staggered: a restart delay holds room ``i`` off for ``i x delay_s`` more, which for the room
   is exactly a cut longer by that delay; the twin is run with that cut length.
 
-Total current = sum of the twin's compressor currents (running current from its COP model,
-about 2.16 A) plus, for ``inrush_s`` after every compressor start, the locked-rotor current
+* Staggered defrost (variant): as staggered, and room ``i``'s timer defrost also starts
+  ``i x defrost_offset_min`` later (``V2Params.defrost_first_h``), so that the end of the
+  defrosts no longer restarts all compressors together.
+
+Total current = sum of the twin's compressor currents (running current from its COP model; it
+follows the ambient and is returned as ``I_run_A`` by :func:`restart_summary`) plus, for
+``inrush_s`` after every compressor start, the locked-rotor current
 ``inrush_factor x`` running current (research.md 4, Danfoss [23],[24]). The current is
 piecewise constant between the twin steps and the inrush edges, so it is sampled exactly at
 those break points.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 
 from coldroom import twin_v2
-from coldroom.config import FAULTS, RESTART, ROOM, RestartParams
+from coldroom.config import FAULTS, RESTART, ROOM, V2_PARAMS, RestartParams
 
 
-def _rooms(n_rooms: int, staggered: bool, delay_s: float, seed: int, p: RestartParams) -> list[pd.DataFrame]:
-    """Twin run of every room (same length; staggered rooms get a cut longer by ``i x delay_s``)."""
+def _rooms(n_rooms: int, staggered: bool, delay_s: float, seed: int, p: RestartParams,
+           defrost_offset_min: float = 0.0) -> list[pd.DataFrame]:
+    """Twin run of every room (same length; staggered rooms get a cut longer by ``i x delay_s``,
+    and a defrost clock shifted by ``i x defrost_offset_min``)."""
     hours = FAULTS.onset_h + p.cut_h + p.post_h
     return [twin_v2.simulate("power_cut", hours=hours, onset_h=FAULTS.onset_h,
                              cut_h=p.cut_h + (i * delay_s / 3600.0 if staggered else 0.0),
-                             seed=seed + i, noise=False)
+                             seed=seed + i, noise=False,
+                             params=replace(V2_PARAMS, defrost_first_h=V2_PARAMS.defrost_first_h
+                                            + i * defrost_offset_min / 60.0))
             for i in range(n_rooms)]
 
 
 def _study(n_rooms: int, staggered: bool, delay_s: float, inrush_factor: float, inrush_s: float,
-           seed: int, p: RestartParams) -> tuple[pd.DataFrame, dict]:
+           seed: int, p: RestartParams, defrost_offset_min: float = 0.0) -> tuple[pd.DataFrame, dict]:
     """(total current after power back, statistics) of one restart."""
     if n_rooms < 1 or delay_s < 0 or inrush_s < 0:
         raise ValueError("n_rooms must be >= 1, delay_s and inrush_s >= 0")
-    rooms = _rooms(n_rooms, staggered, delay_s, seed, p)
+    rooms = _rooms(n_rooms, staggered, delay_s, seed, p, defrost_offset_min)
     t = rooms[0].t_s.to_numpy()
     t_back = float(t[np.flatnonzero(np.diff(rooms[0].mains_ok.to_numpy()) == 1)[0] + 1])
     on = [r.compressor_on.to_numpy() for r in rooms]
@@ -96,7 +107,8 @@ def restart_summary(n_rooms: int = RESTART.n_rooms, delay_s: float = RESTART.del
     The peaks are those of the restart phase, from power back until ``recovery_h``.
     ``peak_A_later_*`` is the highest current in the rest of the ``post_h`` window: with the
     twin's timer defrost on the same clock in every room, the compressors restart together at
-    the end of each defrost, whatever the restart strategy.
+    the end of each defrost, whatever the restart strategy. The ``_staggered_defrost`` keys
+    repeat the staggered restart with per-room defrost offsets (``p.defrost_offset_min``).
 
     ``max_T_room`` (degC, true air) and ``recovery_h`` (h from power back until every room is
     back at or below the top of the 2-4 degC band) are those of the staggered restart (the
@@ -106,7 +118,10 @@ def restart_summary(n_rooms: int = RESTART.n_rooms, delay_s: float = RESTART.del
     """
     _, sim = _study(n_rooms, False, delay_s, inrush_factor, inrush_s, seed, p)
     _, stag = _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p)
+    _, sdef = _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p, p.defrost_offset_min)
     return dict(
+        peak_A_staggered_defrost=sdef["peak_A"], peak_A_later_staggered_defrost=sdef["peak_A_later"],
+        recovery_h_staggered_defrost=sdef["recovery_h"],
         peak_A_simultaneous=sim["peak_A"], peak_A_staggered=stag["peak_A"],
         peak_reduction_pct=100.0 * (1.0 - stag["peak_A"] / sim["peak_A"]),
         max_T_room=stag["max_T_room"], recovery_h=stag["recovery_h"],

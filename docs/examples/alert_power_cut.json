@@ -1,14 +1,16 @@
 {
-  "id": "room-1-power_cut-2026-11-26T12:00:30",
+  "id": "room-1-power_cut-2026-11-26T12:10:30",
   "type": "power_cut",
   "severity": "critical",
-  "time": "2026-11-26T12:00:30",
+  "time": "2026-11-26T12:10:30",
   "room": "room-1",
   "value": 3.4,
   "unit": "°C",
   "safe_time_min": 162.0,
   "safe_time_lo_min": 140.0,
   "safe_time_hi_min": 181.0,
-  "message": "Power cut detected at 12:00. Estimated safe time: 2 h 42 min. Keep the door closed.",
-  "action": "Keep the door closed."
+  "message": "Power cut detected at 12:00. Estimated safe time: 2 h 42 min (safe until 14:42). Keep the door closed.",
+  "action": "Keep the door closed.",
+  "air_safe_time_min": 95.0,
+  "cut_start": "2026-11-26T12:00:30"
 }

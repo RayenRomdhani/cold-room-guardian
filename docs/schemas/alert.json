@@ -12,15 +12,17 @@
                       "maintenance_fouled_condenser", "maintenance_refrigerant_leak",
                       "no_cooling"]},
     "severity": {"enum": ["info", "warning", "critical"]},
-    "time": {"type": "string", "description": "ISO 8601 timestamp"},
+    "time": {"type": "string", "description": "ISO 8601 timestamp (seconds since boot as text for firmware frames without a boot time)"},
     "room": {"type": "string"},
     "value": {"type": ["number", "null"]},
     "unit": {"type": "string"},
-    "safe_time_min": {"type": ["number", "null"]},
+    "safe_time_min": {"type": ["number", "null"], "description": "minutes from cut_start until the food (else the air) reaches 8 degC"},
     "safe_time_lo_min": {"type": ["number", "null"]},
     "safe_time_hi_min": {"type": ["number", "null"]},
     "message": {"type": "string"},
-    "action": {"type": "string"}
+    "action": {"type": "string"},
+    "air_safe_time_min": {"type": ["number", "null"], "description": "optional: minutes from cut_start until the room air reaches 8 degC"},
+    "cut_start": {"type": ["string", "null"], "description": "optional: start of the cut the alert is about (power_cut, safe_time_low, power_back)"}
   },
   "additionalProperties": true
 }
