@@ -360,3 +360,81 @@ COLORS = {
     "pcm_3kg": "#56B4E9",
     "pcm_6kg": "#000000",
 }
+
+
+# =============== operations: restart study, impact scenarios, alerts ===============
+@dataclass(frozen=True)
+class RestartParams:
+    """Restart of several rooms when the power comes back after a cut (``coldroom.restart``)."""
+
+    # ASSUMPTION: a small food SME with 4 walk-in rooms on the same supply (no survey found).
+    n_rooms: int = 4
+    cut_h: float = FaultParams.cut_h   # h, cut length before the restart (task 9: 3 h)
+    # ASSUMPTION: 60 s between compressor starts; much longer than one inrush, short against the
+    # hours of recovery.
+    delay_s: float = 60.0
+    # source: research.md 4 and data/literature/walkin_ranges.csv row inrush_lra_ratio, Danfoss
+    # datasheets [23],[24]: LRA / running current 20.0/3.37 = 5.9 [23], 20.8/2.76 = 7.5 [24]
+    # (computed); midpoint (5.9 + 7.5)/2 = 6.7 (computed).
+    inrush_factor: float = 6.7
+    inrush_factor_range: tuple[float, float] = (5.9, 7.5)   # same source, for the sensitivity
+    # ASSUMPTION: the locked-rotor current lasts 0.5 s; research.md gives no start duration. The
+    # peaks do not depend on it while inrush_s < delay_s and < the 10 s twin step.
+    inrush_s: float = 0.5
+    # source: research.md 4 and walkin_ranges.csv row restore_demand_ratio, Bu et al. [25]:
+    # undiversified/diversified demand at restoration 1.41-3.43 over 19 outages (residential,
+    # HVAC dominated; no commercial-refrigeration value found). Used only as a plausibility check.
+    restore_ratio_range: tuple[float, float] = (1.41, 3.43)
+    demand_window_h: float = 1.0   # choice: post-restore mean demand is taken over this window
+    pre_window_h: float = 6.0      # choice: pre-cut (diversified) mean demand window
+    post_h: float = 6.0            # choice: simulated hours after the power comes back
+    seed: int = 1                  # room i uses twin seed ``seed + i``
+
+
+@dataclass(frozen=True)
+class ImpactScenarioParams:
+    """Extra inputs of the impact table: twin-room scenario, CO2 alternative, product at risk."""
+
+    # source: research.md 5b, ref [29], IFI 2019 harmonised combined margin for energy-efficiency
+    # projects, 404 gCO2/kWh; sensitivity alternative to ImpactAssumptions.co2_kg_per_kWh.
+    co2_alt_kg_per_kWh: float = 0.404
+    # ASSUMPTION: without monitoring a fouled condenser runs unnoticed 90 days a year (one
+    # episode, found at the next quarterly service visit). Not sourced.
+    fouled_unnoticed_days: float = 90.0
+    # ASSUMPTION: with the monitor the owner cleans the condenser 1 day after fouling starts
+    # (detection delay plus reaction). Replace with the evaluated detection delay when reported.
+    detect_delay_days: float = 1.0
+    # ASSUMPTION, NOT SOURCED: value of the stock in one room (TND). research.md 5c found no
+    # published food-loss figure for the 2026 cuts; replace with the owner's own stock value.
+    product_value_TND: float = 1000.0
+    twin_runs: int = 5             # choice: v2 twin runs averaged for the kWh/day
+    twin_seed: int = 500           # choice: seed of those runs (block not used elsewhere)
+    twin_hours: float = 24.0       # h, length of each run (one day)
+    months_per_year: float = 12.0
+
+
+@dataclass(frozen=True)
+class AlertConfig:
+    """Thresholds of the contract alerts (docs/interfaces.md) built by ``coldroom.alerts``."""
+
+    door_alarm_s: float = 120.0       # source: docs/interfaces.md 2.3, door_alarm = door open > 2 min
+    no_cooling_margin_C: float = 2.0  # source: docs/interfaces.md 2.3, T_room > setpoint + 2 degC
+    no_cooling_s: float = 600.0       # source: docs/interfaces.md 2.3, ... for 10 min
+    # ASSUMPTION: safe_time_low when less than 30 min of safe time is left; the Group 4 brief's
+    # message reads "about 30 minutes of safe time left".
+    safe_time_low_min: float = 30.0
+    dedup_s: float = 900.0            # source: docs/interfaces.md 2.4, de-duplication rule
+    # Window of the compressor duty quoted in the fouled-condenser message (same as the detection
+    # drift window, DetectionConfig.window_h).
+    duty_window_h: float = DetectionConfig.window_h
+    m_ice_kg: float = 0.0             # kg of ice in the room, used by the safe-time forecast
+    # ASSUMPTION: a defrost (compressor forced off, heater on) is recognised by the evaporator
+    # probe reading more than 1 degC above the room air; those rows are not no_cooling. Without
+    # it every timer defrost of the v2 twin (20 min > 10 min) raises a false no_cooling.
+    defrost_evap_above_C: float = 1.0
+
+
+IMPACT = ImpactAssumptions()
+IMPACT_SCENARIOS = ImpactScenarioParams()
+RESTART = RestartParams()
+ALERTS = AlertConfig()
