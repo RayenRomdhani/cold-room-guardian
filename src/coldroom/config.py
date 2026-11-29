@@ -130,6 +130,9 @@ class SafeTimeConfig:
     C: float = 400e3                       # J/K, thermal capacity of the room (from calibration)
     ua_pcm_kg: float = PCMParams.h_per_kg  # W/K per kg of ice, ASSUMED value used by M2
     ua_pcm_unc: float = 0.2                # +-20 % uncertainty band on UA_pcm for M2
+    # Half-width of the M2 band in standard errors of tau (legacy step 5 uses tau +- 2 se;
+    # about 95 % coverage only if the tau error is normal, which is an ASSUMPTION).
+    tau_band_k: float = 2.0
     t_melt: float = 0.0                    # degC
     lf: float = 334e3                      # J/kg latent heat of fusion
     c_water: float = 4.18e3                # J/kg/K
