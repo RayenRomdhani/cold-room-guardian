@@ -1,0 +1,101 @@
+$ 1 0.00001 10.20027730826997 50 5 50 5e-11
+x 32 32 466 35 4 16 Cold-Room\sGuardian,\sESP32\sanalog\sfront-end\s(team\s7ARA\sYAGHORT)
+x 32 56 536 59 4 12 Wokwi\sruns\sthe\sfirmware;\sthis\sfile\sonly\schecks\sthe\sanalog\ssignal\slevels.
+x 32 96 319 99 4 12 (a1)\sSCT-013-005\sat\s5\sA\srms:\s1.414\sV\speak
+R 160 160 160 128 0 0 40 3.3 0 0 0.5
+r 160 160 160 256 0 10000
+r 160 256 160 352 0 10000
+g 160 352 160 384 0 0
+w 160 256 96 256 0
+c 96 256 96 352 0 1e-05 1.65 1.65
+w 96 352 160 352 0
+O 96 256 48 256 1 0
+v 160 256 288 256 0 1 50 1.41421 0 0 0.5
+207 288 256 288 224 4 GPIO34\s(5\sA)
+r 288 256 288 352 0 10000000
+g 288 352 288 384 0 0
+w 288 256 352 256 0
+p 352 256 352 352 1 2 0
+g 352 352 352 384 0 0
+w 352 256 416 256 0
+p 416 256 416 352 1 3 0
+g 416 352 416 384 0 0
+x 32 416 347 419 4 12 expect:\sbias\s1.65\sV,\sVmax\s3.06\sV,\sVmin\s0.24\sV
+x 448 96 749 99 4 12 (a2)\sSCT-013-005\sat\s2.4\sA\srms:\s0.679\sV\speak
+R 576 160 576 128 0 0 40 3.3 0 0 0.5
+r 576 160 576 256 0 10000
+r 576 256 576 352 0 10000
+g 576 352 576 384 0 0
+w 576 256 512 256 0
+c 512 256 512 352 0 1e-05 1.65 1.65
+w 512 352 576 352 0
+O 512 256 464 256 1 0
+v 576 256 704 256 0 1 50 0.67882 0 0 0.5
+207 704 256 704 224 4 GPIO34\s(2.4\sA)
+r 704 256 704 352 0 10000000
+g 704 352 704 384 0 0
+w 704 256 768 256 0
+p 768 256 768 352 1 2 0
+g 768 352 768 384 0 0
+w 768 256 832 256 0
+p 832 256 832 352 1 3 0
+g 832 352 832 384 0 0
+x 448 416 763 419 4 12 expect:\sbias\s1.65\sV,\sVmax\s2.33\sV,\sVmin\s0.97\sV
+x 864 96 1165 99 4 12 (a3)\sSCT-013-005\sat\s2.2\sA\srms:\s0.622\sV\speak
+R 992 160 992 128 0 0 40 3.3 0 0 0.5
+r 992 160 992 256 0 10000
+r 992 256 992 352 0 10000
+g 992 352 992 384 0 0
+w 992 256 928 256 0
+c 928 256 928 352 0 1e-05 1.65 1.65
+w 928 352 992 352 0
+O 928 256 880 256 1 0
+v 992 256 1120 256 0 1 50 0.62225 0 0 0.5
+207 1120 256 1120 224 4 GPIO34\s(2.2\sA)
+r 1120 256 1120 352 0 10000000
+g 1120 352 1120 384 0 0
+w 1120 256 1184 256 0
+p 1184 256 1184 352 1 2 0
+g 1184 352 1184 384 0 0
+w 1184 256 1248 256 0
+p 1248 256 1248 352 1 3 0
+g 1248 352 1248 384 0 0
+x 864 416 1179 419 4 12 expect:\sbias\s1.65\sV,\sVmax\s2.27\sV,\sVmin\s1.03\sV
+x 32 456 690 459 4 12 Bias:\s2\sx\s10k\sfrom\s3.3\sV,\s10\suF\sto\sGND.\s10\sMOhm\s\q\shigh-impedance\sADC\sinput\s(modelling\schoice).
+x 32 476 690 479 4 12 ESP32\sADC\sat\s11\sdB\smeasures\s0.15-2.45\sV\s(ESP-IDF\sv4.4\sdocs):\sthe\s5\sA\speak\sis\sabove\sthat\srange.
+x 32 528 466 531 4 12 (b)\sMains\sdetect:\s5\sV\scharger,\s12k/18k\sdivider,\sGPIO16\s(INPUT)
+x 32 548 375 551 4 12 open\sthe\sswitch\s\q\spower\scut\s(charger\soutput\sgone)
+R 160 624 160 592 0 0 40 5 0 0 0.5
+s 160 624 160 688 0 0 false
+r 160 688 160 784 0 12000
+r 160 784 160 880 0 18000
+g 160 880 160 912 0 0
+w 160 784 256 784 0
+207 256 784 256 752 4 GPIO16
+O 256 784 320 784 1 0
+x 32 944 361 947 4 12 expect\s5\sx\s18/30\s\q\s3.00\sV\s(mains\son),\s0\sV\s(cut)
+x 576 528 926 531 4 12 (c)\sDoor\sreed\sswitch\sto\sGND,\sGPIO15\s(INPUT_PULLUP)
+x 576 548 814 551 4 12 closed\s\q\smagnet\snear\s\q\sdoor\sclosed
+R 656 624 656 592 0 0 40 3.3 0 0 0.5
+r 656 624 656 720 0 45000
+s 656 720 656 816 0 0 false
+g 656 816 656 848 0 0
+w 656 720 752 720 0
+207 752 720 752 688 4 GPIO15
+O 752 720 816 720 1 0
+x 576 880 877 883 4 12 45k\s\q\stypical\sinternal\spull-up\s(ASSUMPTION)
+x 576 900 779 903 4 12 expect\s0\sV\sclosed,\s3.3\sV\sopen
+x 1040 528 1439 531 4 12 (d)\s1-Wire\sbus:\s4.7k\spull-up\sto\s3.3\sV,\sGPIO4,\s4\sx\sDS18B20
+x 1040 548 1264 551 4 12 switch\s\q\sa\sdevice\spulling\sDQ\slow
+R 1120 624 1120 592 0 0 40 3.3 0 0 0.5
+r 1120 624 1120 720 0 4700
+s 1120 720 1120 816 0 1 false
+g 1120 816 1120 848 0 0
+w 1120 720 1216 720 0
+207 1216 720 1216 688 4 GPIO4\s(DQ)
+O 1216 720 1280 720 1 0
+x 1040 880 1341 883 4 12 expect\s3.3\sV\sidle,\s0\sV\spulled\slow\s(0.70\smA)
+x 1040 900 1362 903 4 12 DS18B20\sis\sdigital:\sWokwi\ssimulates\sthe\sprobes
+o 16 64 0 4354 5 0.0001 0 1
+o 36 64 0 4354 5 0.0001 1 1
+o 56 64 0 4354 5 0.0001 2 1

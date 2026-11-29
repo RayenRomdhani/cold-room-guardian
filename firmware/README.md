@@ -112,11 +112,14 @@ Set one `#define` at the top of the sketch:
   capacitor to GND. One clamp lead goes to the bias point, the other to GPIO34. Use the
   voltage-output version (SCT-013-005, built-in burden). Clamp it around **one** conductor of the
   compressor line, never around the whole cable. At 5 A rms the peak is 1.41 V above the 1.65 V
-  bias, about 3.06 V. That is close to the top of the ESP32 ADC's calibrated range at 11 dB
-  attenuation, so readings near 5 A are unreliable. Use a larger-rated clamp, or accept a lower
-  full scale, if the compressor runs near 5 A.
+  bias, about 3.06 V. That is above the ESP32 ADC's calibrated range at 11 dB attenuation
+  (about 0.15-2.45 V, i.e. ±0.80 V around the bias), so the reading is linear only up to about
+  2.8 A rms. The twin's running current (about 2.2-2.4 A) stays inside it; start-up inrush is
+  clipped, which is acceptable because only the running current and ON/OFF state are used.
+  For a larger compressor use a clamp with a higher rating (e.g. SCT-013-010). Worked values:
+  `circuit/README.md`.
 - **Mains sense:** a certified 5 V USB charger plugged into the room's circuit, with a divider to
-  GPIO16 (for example 10 kΩ over 20 kΩ gives 3.3 V from 5 V). No 230 V ever reaches the board.
+  GPIO16: 12 kΩ over 18 kΩ (E12 values) gives 5 × 18/30 = 3.0 V. No 230 V ever reaches the board.
   The ESP32 needs its own backup supply (power bank or battery) to report a power cut.
 - **Door:** a reed switch between GPIO15 and GND; the internal pull-up makes an open door read 1.
   GPIO15 is a strapping pin. If it is held LOW at boot, the boot messages are hidden, nothing worse.
