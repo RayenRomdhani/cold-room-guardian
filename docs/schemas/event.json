@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coldroom.example/schemas/event.json",
+  "title": "guardian/events",
+  "description": "Event raised by the firmware (ESP32 to dashboard and bot).",
+  "type": "object",
+  "required": ["room", "timestamp", "event", "T_room"],
+  "properties": {
+    "room": {"type": "string"},
+    "timestamp": {"type": "string", "description": "ISO 8601 timestamp"},
+    "event": {"enum": ["power_cut", "power_back", "door_open", "door_alarm", "no_cooling"]},
+    "T_room": {"type": "number"}
+  },
+  "additionalProperties": true
+}

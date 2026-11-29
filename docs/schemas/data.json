@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coldroom.example/schemas/data.json",
+  "title": "guardian/data",
+  "description": "One CSV row as JSON (ESP32 to dashboard).",
+  "type": "object",
+  "required": ["room", "timestamp", "T_room", "T_evap", "T_cond", "door_open",
+               "current_A", "compressor_on", "mains_ok", "event"],
+  "properties": {
+    "room": {"type": "string"},
+    "timestamp": {"type": "string", "description": "ISO 8601 timestamp"},
+    "T_room": {"type": "number"},
+    "T_evap": {"type": "number"},
+    "T_cond": {"type": "number"},
+    "door_open": {"type": "integer", "enum": [0, 1]},
+    "current_A": {"type": "number", "minimum": 0},
+    "compressor_on": {"type": "integer", "enum": [0, 1]},
+    "mains_ok": {"type": "integer", "enum": [0, 1]},
+    "event": {"type": "string", "description": "empty, or events joined with a pipe character"}
+  },
+  "additionalProperties": true
+}

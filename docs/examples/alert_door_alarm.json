@@ -1,0 +1,14 @@
+{
+  "id": "room-1-door_alarm-2026-11-26T14:10:00",
+  "type": "door_alarm",
+  "severity": "warning",
+  "time": "2026-11-26T14:10:00",
+  "room": "room-1",
+  "value": 5.2,
+  "unit": "°C",
+  "safe_time_min": null,
+  "safe_time_lo_min": null,
+  "safe_time_hi_min": null,
+  "message": "The cold-room door has been open for more than 2 minutes. Room temperature is 5.2 °C.",
+  "action": "Close the door."
+}

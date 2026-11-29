@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coldroom.example/schemas/alert.json",
+  "title": "guardian/alerts",
+  "description": "Alert record (MQTT payload and return value of the Python API).",
+  "type": "object",
+  "required": ["id", "type", "severity", "time", "room", "value", "unit",
+               "safe_time_min", "safe_time_lo_min", "safe_time_hi_min", "message", "action"],
+  "properties": {
+    "id": {"type": "string"},
+    "type": {"enum": ["door_alarm", "power_cut", "power_back", "safe_time_low",
+                      "maintenance_fouled_condenser", "maintenance_refrigerant_leak",
+                      "no_cooling"]},
+    "severity": {"enum": ["info", "warning", "critical"]},
+    "time": {"type": "string", "description": "ISO 8601 timestamp"},
+    "room": {"type": "string"},
+    "value": {"type": ["number", "null"]},
+    "unit": {"type": "string"},
+    "safe_time_min": {"type": ["number", "null"]},
+    "safe_time_lo_min": {"type": ["number", "null"]},
+    "safe_time_hi_min": {"type": ["number", "null"]},
+    "message": {"type": "string"},
+    "action": {"type": "string"}
+  },
+  "additionalProperties": true
+}

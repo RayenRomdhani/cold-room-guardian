@@ -1,0 +1,14 @@
+{
+  "id": "room-1-maintenance_fouled_condenser-2026-11-27T08:00:00",
+  "type": "maintenance_fouled_condenser",
+  "severity": "warning",
+  "time": "2026-11-27T08:00:00",
+  "room": "room-1",
+  "value": 45.8,
+  "unit": "°C",
+  "safe_time_min": null,
+  "safe_time_lo_min": null,
+  "safe_time_hi_min": null,
+  "message": "The condenser is running hotter than usual (45.8 °C). It is probably dirty.",
+  "action": "Clean the condenser."
+}
