@@ -5,21 +5,32 @@
 | `groupe3_dataset.csv` | Verbatim copy of Group 3's literature extraction (`Groupe3_dataset_complet_2.csv`, 5985 records, UTF-8 with BOM). Never edited. |
 | `curves/<curve_id>.csv` | One digitised curve per file, columns `time_h, value, unit` (time converted from the source unit, values unchanged). |
 | `data_catalogue.csv` | One row per curve: source, reference, link, equipment, volume, ambient, case, PCM, where in the source, status, number of points, file. |
+| `ref_map.csv` | Merged reference list: `final_ref` (the single IEEE numbering of the report), `source_short`, `year`, `full_citation_ieee`, `group3_ref`, `research_ref`, `link`. |
 | `walkin_ranges.csv` | Published walk-in / cold-room values used by `coldroom.validation.room_checks`, each with its reference, place in the source and link. Rows the literature search did not find stay `not found`. |
 
 `curves/` and `data_catalogue.csv` are regenerated from `groupe3_dataset.csv` with
 `python -m coldroom.validation`.
 
-## Two reference lists
+## References: one merged numbering (`ref_map.csv`)
 
-- `ref_ieee` in `groupe3_dataset.csv`, `data_catalogue.csv` and the bench-validation table is
-  Group 3's own numbering (for example `[1]` = Kiran-Yildirim 2022, `[7]` = Gin, Farid & Bansal 2010).
-- `ref` in `walkin_ranges.csv` is the numbering of the project's evidence file
-  (`.work/research.md`, for example `[1]` = IIR / Efficiency for Access walk-in guide 2023).
-  Every row also carries a short source name and its open-access link, so it can be read
-  without that file.
+Two source numberings exist and collide (`[1]` is Kiran-Yildirim 2022 in Group 3's dataset
+but the IIR walk-in guide in the project evidence file `.work/research.md`). Report text uses
+only `final_ref`:
 
-## Step 1: inspection of the 19 curves
+- `[1]`-`[42]`: the research.md references, numbers unchanged, citations copied verbatim
+  (`research_ref` = `final_ref`).
+- `[43]`-`[63]`: the Group 3 sources not already in research.md, in Group 3's order. Group 3
+  gives only a short name and a link, so `full_citation_ieee` is left empty for them (no field
+  is invented); `year` is the year printed in Group 3's short name, empty if none.
+- Five Group 3 sources are the same document as a research.md reference (same DOI or
+  document) and share its number: Group 3 `[4]` Arun 2024 = `[4]`, `[11]` Oro 2012 = `[16]`,
+  `[18]` Cleland 2015 = `[9]`, `[19]` Evans 2014 (Energy and Buildings) = `[7]`, `[21]` WICR test
+  method v3 = `[2]`.
+- `ref_ieee` (Group 3 numbering) is kept in the dataset copy, the catalogue and the bench table;
+  `ref` (research.md numbering) is kept in `walkin_ranges.csv`; both also carry `final_ref`.
+  `python -m coldroom.validation` prints sources as "source_short year [final_ref]".
+
+## Inspection of the 19 curves
 
 Data types in the dataset: A normal operation, B power-cut warming without PCM, C PCM effect,
 D faults, E typical parameters. Only A, B and C records carry a `curve_id`; every curve has a
@@ -67,3 +78,10 @@ Summary: 3 type A curves (not fitted), 5 type B curves (all fitted), 11 type C c
   t = 0. Water mass from volume at 1 kg/L; melting point and latent heat taken from the
   `pcm_type` text of the dataset. Fitted: tau, C, hp (air-PCM conductance), T0.
 - Digitised points are treated as exact; the RMSE therefore includes digitisation error.
+
+## Room-scale verdicts (`coldroom.validation.room_checks`)
+
+`within` / `below` / `above` for a published range; `meets` / `exceeds` for a maximum limit;
+`not found` when the literature search found no value; `not modelled` when the twin has no
+counterpart. ASSUMPTION: a single published value (low = high) has no spread, so the twin is
+`comparable` when within ±20 % of it (`POINT_TOL`), otherwise `below` / `above`.

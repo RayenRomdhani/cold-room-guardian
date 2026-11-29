@@ -92,6 +92,31 @@ def test_pcm_model_beats_first_order_on_water_curves(bench: pd.DataFrame) -> Non
     water = bench[bench.pcm_fitted]
     assert len(water) == 4
     assert (water.pcm_rmse_C < water.rmse_C).all()
+    # physical sign: the ice slows the warming, so the apparent first-order tau is longer than
+    # the room tau C/UA of the PCM model
+    assert (water.pcm_tau_h < water.tau_h).all()
+
+
+def test_every_ref_resolves_to_ref_map(ds: pd.DataFrame, bench: pd.DataFrame) -> None:
+    ref_map = validation.load_ref_map()
+    assert ref_map.final_ref.is_unique
+    assert not ref_map.duplicated(["source_short", "full_citation_ieee", "link"]).any()
+    for col in ("group3_ref", "research_ref"):
+        used = ref_map[col][ref_map[col] != ""]
+        assert used.is_unique, col
+    # research.md numbers are kept, Group 3-only sources follow from [43]
+    research = ref_map[ref_map.research_ref != ""]
+    assert (research.final_ref == research.research_ref).all() and len(research) == 42
+    assert set(ref_map.final_ref) == {f"[{k}]" for k in range(1, len(ref_map) + 1)}
+    assert set(ds.ref_ieee.dropna()) <= set(ref_map.group3_ref)
+    cat = pd.read_csv(LIT / "data_catalogue.csv")
+    for g3, final in zip(cat.ref_ieee, cat.final_ref):
+        assert validation.to_final_ref(g3, ref_map, "group3_ref") == final
+    assert (bench.final_ref != "").all()
+    ranges = pd.read_csv(LIT / "walkin_ranges.csv", dtype=str, keep_default_na=False)
+    for ref, final in zip(ranges.ref, ranges.final_ref):
+        assert validation.to_final_ref(ref, ref_map, "research_ref") == final
+    assert validation.cite("[43]", ref_map) == "Kiran-Yildirim 2022 [43]"
 
 
 def test_room_checks(ds: pd.DataFrame) -> None:
@@ -102,7 +127,8 @@ def test_room_checks(ds: pd.DataFrame) -> None:
     assert len(nf) >= 5 and (nf.verdict == "not found").all()
     assert (rc[rc.kind != "not_found"].ref.fillna("").ne("")).all()
     assert rc.loc["ua_iir_example", "twin_value"] == ROOM.UA
-    assert rc.loc["ua_iir_example", "verdict"] == "below"
+    assert rc.loc["ua_iir_example", "verdict"] == "comparable"       # 15 vs 17.6 W/K, -15 %
+    assert rc.loc["autonomy_empty_walkin", "verdict"] == "comparable"
     assert rc.loc["qc_walkin_examples", "verdict"] == "below"
     assert rc.loc["limit_uk_chill", "verdict"] == "meets"
     assert rc.loc["inrush_lra_ratio", "verdict"] == "not modelled"

@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -57,6 +56,9 @@ PCM_LEVELS = 50
 #: Step (s) of the forward model in the PCM fits; small against the cabinet time constants
 #: (about 0.4-0.6 h), so the explicit-Euler error stays well below the digitisation error.
 PCM_SIM_DT_S = 30.0
+#: ASSUMPTION: a single-point published value counts as "comparable" when the twin value is
+#: within this relative distance of it (single values have no published spread).
+POINT_TOL = 0.20
 _FLOAT_FMT = "%.10g"
 
 
@@ -92,12 +94,48 @@ def curve(ds: pd.DataFrame, cid: str) -> tuple[np.ndarray, np.ndarray]:
     return g.time.to_numpy(float) * HOURS_PER_UNIT[unit], g.value.to_numpy(float)
 
 
-def export_curves(ds: pd.DataFrame, out_dir: str | Path) -> pd.DataFrame:
+# =============== references ===============
+def load_ref_map(path: str | Path = LIT_DIR / "ref_map.csv") -> pd.DataFrame:
+    """Merged reference list (``final_ref, source_short, year, full_citation_ieee, group3_ref,
+    research_ref, link``); all columns read as text, unknown fields empty."""
+    return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
+def split_refs(refs: object) -> list[str]:
+    """``"[1],[4],[6]"`` -> ``["[1]", "[4]", "[6]"]``; empty or NaN -> ``[]``."""
+    return re.findall(r"\[\d+\]", refs) if isinstance(refs, str) else []
+
+
+def to_final_ref(refs: object, ref_map: pd.DataFrame, column: str) -> str:
+    """Translate references of one numbering (``group3_ref`` or ``research_ref``) to ``final_ref``.
+
+    Raises:
+        KeyError: a reference has no row in ``ref_map``.
+    """
+    lookup = dict(zip(ref_map[column], ref_map.final_ref))
+    lookup.pop("", None)
+    return ",".join(lookup[r] for r in split_refs(refs))
+
+
+def cite(final_refs: object, ref_map: pd.DataFrame) -> str:
+    """Report-level citation ``"source_short year [final_ref]"`` (year omitted when unknown or
+    already in the short name); several references are joined with ``"; "``."""
+    rows = ref_map.set_index("final_ref")
+    out = []
+    for r in split_refs(final_refs):
+        name, year = rows.at[r, "source_short"], rows.at[r, "year"]
+        out.append(" ".join(x for x in (name, "" if year in name else year, r) if x))
+    return "; ".join(out)
+
+
+def export_curves(ds: pd.DataFrame, out_dir: str | Path, ref_map: pd.DataFrame | None = None) -> pd.DataFrame:
     """Write one CSV per curve (``time_h, value, unit``) and return the catalogue.
 
     The catalogue has one row per curve with its source fields (``CATALOGUE_COLUMNS``), the
-    number of points and the file name. Values are written unchanged; only time is converted.
+    merged reference ``final_ref`` (from ``ref_map``, default ``data/literature/ref_map.csv``),
+    the number of points and the file name. Values are written unchanged; only time is converted.
     """
+    ref_map = load_ref_map() if ref_map is None else ref_map
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -108,7 +146,8 @@ def export_curves(ds: pd.DataFrame, out_dir: str | Path) -> pd.DataFrame:
         pd.DataFrame({"time_h": t_h, "value": v, "unit": unit}).to_csv(
             out / f"{cid}.csv", index=False, float_format=_FLOAT_FMT, lineterminator="\n")
         first = g.iloc[0]
-        rows.append({**{c: first[c] for c in CATALOGUE_COLUMNS}, "n_points": len(g),
+        rows.append({**{c: first[c] for c in CATALOGUE_COLUMNS},
+                     "final_ref": to_final_ref(first.ref_ieee, ref_map, "group3_ref"), "n_points": len(g),
                      "file": f"curves/{cid}.csv"})
     return pd.DataFrame(rows)
 
@@ -122,7 +161,7 @@ def build_literature(root: str | Path = LIT_DIR) -> pd.DataFrame:
 
 
 # =============== bench scale: first-order fit ===============
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class FitResult:
     """First-order fit ``T = T_inf - (T_inf - T0) exp(-t/tau)``."""
 
@@ -201,6 +240,11 @@ def pcm_curve(t_h: np.ndarray, T0_C: float, tau_h: float, C_J_per_K: float, hp_W
     The model is monotonic (room starts below ambient), so the inversion is exact at the levels.
     Beyond the last level reached within the horizon the curve stays at that level.
     ASSUMPTION (``forward_time``): the PCM is fully frozen at its melting point at t = 0.
+
+    Cost: one ``forward_time`` integration per level, each up to the horizon
+    ``1.2 max(t_h)`` in steps of ``sim_dt_s``, i.e. about ``len(levels) * 1.2 max(t_h) * 3600 /
+    sim_dt_s`` Python loop steps per call (about 4e4 for a 6 h curve with the defaults). A fit
+    calls it some 30-60 times, about 0.5 s per curve; reduce ``sim_dt_s`` only with care.
     """
     t = np.asarray(t_h, float)
     if levels is None:
@@ -268,13 +312,17 @@ def pcm_properties(pcm_type: str, pcm_amount: str) -> tuple[float, float, float]
     return float(vol.group(1)) / 1000.0 * PCM_KG_PER_L, float(melt.group(1)), float(lf.group(1)) * 1e3
 
 
-def bench_validation(ds: pd.DataFrame) -> pd.DataFrame:
+def bench_validation(ds: pd.DataFrame, ref_map: pd.DataFrame | None = None) -> pd.DataFrame:
     """Fit every type B / C curve; one row per curve with fit parameters, RMSE, R2 and source.
+
+    ``ref_ieee`` is Group 3's numbering; ``final_ref`` is the merged numbering of ``ref_map``
+    (default ``data/literature/ref_map.csv``).
 
     ``fitted`` is False (fit columns NaN) when the curve is not a warming curve
     (:func:`is_warming`). ``pcm_fitted`` is True when the room + PCM model was also fitted
     (type C with mass, melting point and latent heat known); ``pcm_note`` says why not otherwise.
     """
+    ref_map = load_ref_map() if ref_map is None else ref_map
     rows = []
     for cid in curve_ids(ds, ("B", "C")):
         first = ds[ds.curve_id == cid].iloc[0]
@@ -287,6 +335,7 @@ def bench_validation(ds: pd.DataFrame) -> pd.DataFrame:
                    pcm_m_kg=np.nan, pcm_tau_h=np.nan, pcm_C_J_per_K=np.nan, pcm_UA_W_per_K=np.nan,
                    pcm_hp_W_per_K=np.nan, pcm_rmse_C=np.nan, pcm_r2=np.nan,
                    source_short=first.source_short, ref_ieee=first.ref_ieee,
+                   final_ref=to_final_ref(first.ref_ieee, ref_map, "group3_ref"),
                    where_in_source=first.where_in_source, status=first.status, link=first.link)
         if not is_warming(T):
             row["note"] = "not a warming curve (drops more than the noise tolerance: thermostat cycling)"
@@ -344,13 +393,19 @@ def twin_quantities(room: RoomParams, faults: FaultParams = FAULTS, limits: Limi
 
 
 def _verdict(kind: str, value: float, low: float, high: float) -> str:
-    """Comparison of a twin value with a published range (``range``) or maximum (``limit_max``)."""
+    """Comparison of a twin value with a published range (``range``) or maximum (``limit_max``).
+
+    ASSUMPTION: a single published value (``low == high``) has no spread, so the twin value is
+    "comparable" when within ``POINT_TOL`` (20 %) of it, else below / above.
+    """
     if kind == "not_found":
         return "not found"
     if kind == "reference_only" or not np.isfinite(value):
         return "not modelled"
     if kind == "limit_max":
         return "meets" if value <= high else "exceeds"
+    if low == high and abs(value - low) <= POINT_TOL * abs(low):
+        return "comparable"
     if value < low:
         return "below"
     return "above" if value > high else "within"
@@ -368,6 +423,7 @@ def room_checks(room: RoomParams, research: pd.DataFrame, faults: FaultParams = 
 
     Returns:
         ``research`` with ``twin_value`` and ``verdict`` (within / below / above for ranges,
+        comparable / below / above for single published values,
         meets / exceeds for maximum limits, "not found" when no published value exists,
         "not modelled" when the twin has no counterpart).
     """
@@ -382,11 +438,15 @@ def room_checks(room: RoomParams, research: pd.DataFrame, faults: FaultParams = 
 def main() -> None:
     """Regenerate the curve files and print the bench and room tables."""
     build_literature()
-    ds = load_dataset(LIT_DIR / "groupe3_dataset.csv")
+    ds, ref_map = load_dataset(LIT_DIR / "groupe3_dataset.csv"), load_ref_map()
     with pd.option_context("display.width", 200, "display.max_columns", 40):
-        print(bench_validation(ds).drop(columns=["link", "where_in_source", "case"]).round(4).to_string())
+        bench = bench_validation(ds, ref_map)
+        bench["source"] = [cite(r, ref_map) for r in bench.final_ref]
+        print(bench.drop(columns=["link", "where_in_source", "case", "source_short", "ref_ieee",
+                                  "final_ref"]).round(4).to_string())
         rc = room_checks(ROOM, pd.read_csv(LIT_DIR / "walkin_ranges.csv"))
-        print(rc[["check_id", "twin_value", "low", "high", "unit", "verdict", "ref"]].to_string())
+        rc["source"] = [cite(r, ref_map) for r in rc.final_ref]
+        print(rc[["check_id", "twin_value", "low", "high", "unit", "verdict", "source"]].to_string())
 
 
 if __name__ == "__main__":
