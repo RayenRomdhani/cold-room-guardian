@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coldroom.example/schemas/state.json",
+  "title": "guardian/state",
+  "description": "Derived state of the room for the web live view (contract v1.4). Published by the alert engine at most once per second, QoS 0.",
+  "type": "object",
+  "required": ["v", "timestamp", "room", "room_name", "source", "status", "stale_reason", "headline",
+               "detail", "age_s", "readings", "cut", "alerts", "history"],
+  "$defs": {
+    "time": {"type": ["string", "null"], "description": "ISO 8601 without time zone (the clock of the data), or null"},
+    "minutes": {"type": ["number", "null"], "description": "minutes from cut_start, or null"}
+  },
+  "properties": {
+    "v": {"const": 1},
+    "timestamp": {"$ref": "#/$defs/time", "description": "time of the last reading; null before the first one"},
+    "room": {"type": "string"},
+    "room_name": {"type": "string", "description": "room id in owner words, e.g. Room 1"},
+    "source": {"enum": ["esp32", "twin", "replay", "none"]},
+    "status": {"enum": ["normal", "warning", "alarm", "stale"]},
+    "stale_reason": {"enum": [null, "no_data", "no_frame"], "description": "why the status is stale (null otherwise)"},
+    "headline": {"type": "string", "description": "one plain sentence, e.g. Food is safe."},
+    "detail": {"type": "string", "description": "the second line under the headline"},
+    "age_s": {"type": ["number", "null"], "description": "real seconds since the engine received the last frame"},
+    "readings": {
+      "type": ["object", "null"],
+      "required": ["T_room", "T_food", "T_evap", "T_cond", "T_out", "door_open", "door_open_min",
+                   "mains_ok", "compressor_on", "current_A"],
+      "properties": {
+        "T_room": {"type": "number", "description": "air, degC"},
+        "T_food": {"type": "number", "description": "food estimate (virtual probe), degC"},
+        "T_evap": {"type": "number"},
+        "T_cond": {"type": "number"},
+        "T_out": {"type": ["number", "null"], "description": "ambient probe, null when missing"},
+        "door_open": {"type": "boolean"},
+        "door_open_min": {"type": "number"},
+        "mains_ok": {"type": "boolean"},
+        "compressor_on": {"type": "boolean"},
+        "current_A": {"type": "number"}
+      },
+      "additionalProperties": true
+    },
+    "cut": {
+      "type": ["object", "null"],
+      "description": "power cut in progress (null while the mains are on)",
+      "required": ["state", "basis", "cut_start", "ready_at", "safe_until", "expected", "lo_until", "hi_until",
+                   "safe_until_min", "expected_min", "lo_min", "hi_min", "elapsed_min", "minutes_left",
+                   "coverage", "history_warning", "ambient_warning", "pcm_kg", "message"],
+      "properties": {
+        "state": {"enum": ["estimating", "active", "no_estimate"]},
+        "basis": {"enum": ["food", "air"]},
+        "cut_start": {"type": "string"},
+        "ready_at": {"type": "string", "description": "when the forecast window (10 min) ends"},
+        "safe_until": {"$ref": "#/$defs/time", "description": "headline: lower end of the tested range, else the forecast"},
+        "expected": {"$ref": "#/$defs/time", "description": "the forecast itself"},
+        "lo_until": {"$ref": "#/$defs/time"},
+        "hi_until": {"$ref": "#/$defs/time"},
+        "safe_until_min": {"$ref": "#/$defs/minutes"},
+        "expected_min": {"$ref": "#/$defs/minutes"},
+        "lo_min": {"$ref": "#/$defs/minutes"},
+        "hi_min": {"$ref": "#/$defs/minutes"},
+        "elapsed_min": {"$ref": "#/$defs/minutes"},
+        "minutes_left": {"type": ["number", "null"]},
+        "coverage": {"type": ["string", "null"], "description": "how the range was tested, e.g. Covered 15 of 16 test cuts."},
+        "history_warning": {"type": ["string", "null"], "description": "amber: ice packs with less history than the tested cuts"},
+        "ambient_warning": {"type": ["string", "null"], "description": "no ambient probe: forecast assumes 25 degC"},
+        "pcm_kg": {"type": "number"},
+        "message": {"type": "string", "description": "why no estimate (state no_estimate), else empty"}
+      },
+      "additionalProperties": true
+    },
+    "alerts": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "the last alerts, newest first",
+      "items": {
+        "type": "object",
+        "required": ["id", "time", "type", "severity", "message", "summary"],
+        "properties": {
+          "id": {"type": "string"},
+          "time": {"type": "string"},
+          "type": {"type": "string"},
+          "severity": {"enum": ["info", "warning", "critical"]},
+          "message": {"type": "string"},
+          "summary": {"type": "string", "description": "short owner line for the list"}
+        }
+      }
+    },
+    "history": {
+      "type": ["object", "null"],
+      "description": "last 6 h, one point per minute; sent every 30 s and after a request, else null",
+      "required": ["t0", "step_s", "t", "air", "food", "mains"],
+      "properties": {
+        "t0": {"type": "string"},
+        "step_s": {"type": "integer"},
+        "t": {"type": "array", "items": {"type": "integer"}, "description": "seconds from t0"},
+        "air": {"type": "array", "items": {"type": "number"}},
+        "food": {"type": "array", "items": {"type": "number"}},
+        "mains": {"type": "array", "items": {"enum": [0, 1]}}
+      }
+    },
+    "replay": {"type": "object", "description": "optional: added by serve.py in replay mode (file, speed, ended)"}
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cold-Room Guardian</title>
+  <meta name="description" content="Live state of the cold room: is the food safe, and during a power cut, until when.">
+  <link rel="preload" href="fonts/ibm-plex-sans-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/ibm-plex-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="app.css">
+  <script src="vendor/mqtt.min.js" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+<div class="page" id="page">
+  <header class="top">
+    <h1 class="brand">Cold-Room Guardian</h1>
+    <p class="where">
+      <span class="room" id="room">Room 1</span>
+      <span id="clock" title="Time of the last reading"></span>
+      <span class="live"><span class="dot" aria-hidden="true"></span><span id="live-word">connecting</span></span>
+    </p>
+  </header>
+
+  <main id="main">
+    <section class="state" aria-labelledby="headline">
+      <div class="lead-row">
+        <div class="lead" aria-live="polite" aria-atomic="true">
+          <h2 class="headline" id="headline">Connecting to the room.</h2>
+          <p class="detail" id="detail">The first reading appears in a few seconds.</p>
+        </div>
+        <div class="figure">
+          <div class="fig" id="fig-temp">
+            <p class="big"><span id="food-value">&ndash;</span><span class="unit">°C</span></p>
+            <p class="cap">food, estimated</p>
+          </div>
+          <div class="fig" id="fig-time" aria-hidden="true">
+            <p class="big"><span id="time-value">&ndash;</span></p>
+            <p class="cap" id="time-cap">food safe until</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="scale" id="scale" role="img" aria-label="Temperature scale">
+        <div class="axis"></div>
+        <div class="band" id="band"></div>
+        <div class="range" id="range"></div>
+        <div class="ticks" id="ticks-temp"></div>
+        <div class="ticks" id="ticks-time" aria-hidden="true"></div>
+        <div class="anchor" id="band-anchor"><span class="band-label" id="band-label">target</span></div>
+        <div class="anchor m-limit" id="m-limit"><span class="stem"></span><span class="label" id="limit-label">8 °C limit</span></div>
+        <div class="anchor m-air" id="m-air"><span class="stem"></span><span class="label" id="air-label">air</span></div>
+        <div class="anchor m-food" id="m-food"><span class="stem"></span><span class="label" id="food-label">food</span></div>
+      </div>
+      <p class="notes" id="notes"></p>
+    </section>
+
+    <dl class="sensors" id="sensors">
+      <div class="sensor"><dt>Door</dt><dd id="s-door">&ndash;</dd></div>
+      <div class="sensor"><dt>Power</dt><dd id="s-power">&ndash;</dd></div>
+      <div class="sensor"><dt>Compressor</dt><dd id="s-comp">&ndash;</dd></div>
+      <div class="sensor"><dt>Outside</dt><dd id="s-out">&ndash;</dd></div>
+    </dl>
+
+    <section class="history">
+      <div>
+        <h2>Recent alerts</h2>
+        <ol class="log" id="log"><li><span class="empty">No alerts yet.</span></li></ol>
+      </div>
+      <div>
+        <h2>Last 6 hours</h2>
+        <div class="trace" id="trace"></div>
+        <p class="trace-key">
+          <span class="key-food"><i></i>food, estimated</span>
+          <span class="key-air"><i></i>air</span>
+          <span class="key-cut"><i></i>power cut</span>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>By team 7ARA YAGHORT, TSYP14 IEEE IAS Challenge. <span id="source"></span></p>
+    <nav aria-label="More views">
+      <a id="haccp-link" href="/haccp.csv">HACCP log (CSV)</a>
+      <a id="analyst-link" href="http://localhost:8501">Analyst view</a>
+    </nav>
+  </footer>
+</div>
+</body>
+</html>

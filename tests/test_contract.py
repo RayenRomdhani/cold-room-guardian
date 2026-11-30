@@ -17,6 +17,7 @@ PAIRS = [
     ("alert_power_cut.json", "alert.json"),
     ("alert_door_alarm.json", "alert.json"),
     ("alert_maintenance.json", "alert.json"),
+    ("state.json", "state.json"),
 ]
 
 

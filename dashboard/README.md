@@ -5,7 +5,9 @@ sends alerts to their phone. Both follow the message formats in `docs/interfaces
 
 | File | Role |
 |---|---|
-| `app.py` | Streamlit dashboard: LIVE (MQTT) or REPLAY (CSV file or a twin run) |
+| `web/` | **live view** for the owner and the pitch: one static page (`index.html`, `app.css`, `app.js`) that draws `guardian/state`; `web/serve.py` serves it on http://localhost:8600 with `/config.json`, `/haccp.csv` and a replay mode |
+| `web_state.py` | builds the `guardian/state` message (status, headline, readings, power-cut forecast, last alerts, 6 h trace) |
+| `app.py` | Streamlit **analyst view**: LIVE (MQTT) or REPLAY (any CSV file or a twin run), HACCP table and export |
 | `alert_engine.py` | reads `guardian/data` (or `twin/sensors`), computes the alerts and publishes them on `guardian/alerts` |
 | `telegram_bot.py` | sends each alert to the owner's Telegram chat and answers `/status` |
 | `state.py` | pure helpers: thread-safe message buffer, KPIs, countdown, status banner (tested) |
@@ -23,6 +25,11 @@ The alerts on `guardian/alerts` are the single source of truth: the dashboard an
 show those records. The dashboard also computes the same alerts itself, so it still works when the
 engine is not running. Duplicates are removed by id and by the de-duplication rule in
 `docs/interfaces.md` 2.4.
+
+The web live view reads one more topic, `guardian/state` (`docs/interfaces.md` 2.5): the engine
+sends the state of the room there at most once per second (status, headline, readings, the
+power-cut forecast, the last 10 alerts, and a 6 h trace every 30 s). Python stays the only place
+where anything is computed.
 
 ## 1. Run it
 
@@ -42,7 +49,8 @@ If the Wokwi ESP32 is used, set the same value in `#define MQTT_PREFIX` of your 
 the sketch.
 
 ```
-streamlit run dashboard/app.py                                      # dashboard (opens the browser)
+python dashboard/web/serve.py                                       # live view, http://localhost:8600
+streamlit run dashboard/app.py                                      # analyst view (opens the browser)
 python dashboard/alert_engine.py --pcm 0 --no-maintenance           # alerts -> guardian/alerts
 python dashboard/telegram_bot.py --pcm 0                            # alerts -> Telegram, /status
 python scripts/twin_publisher.py --scenario power_cut --pcm 0 --onset-h 2.5 --cut-h 1 --hours 6 --speed 60
@@ -61,7 +69,10 @@ dashboard sidebar.
   or a fresh digital-twin run, at a speed you choose (`x60` = one simulated minute per second).
   "Ice packs (PCM), kg" must match the room: the files `pcm_3kg` and `pcm_6kg` set it themselves.
 - The HACCP daily log at the bottom of the page has a **Download** button (CSV).
-- Tests: `python -m pytest tests/test_dashboard.py`.
+- Tests: `python -m pytest tests/test_dashboard.py tests/test_web_state.py`.
+- The web view needs no build step and no internet except the broker: the MQTT client
+  (`web/vendor/mqtt.min.js`, mqtt 5.14.1, MIT) and the IBM Plex Sans fonts (`web/fonts/`, OFL)
+  are copied into the folder.
 
 **Why `--onset-h 2.5` with no ice packs.** Without ice the forecast learns how fast the room warms
 from the compressor OFF cycles *before* the cut (at least 3 of them): the twin needs about 2 h of
@@ -79,6 +90,68 @@ publisher with `--onset-h 12` at least 12 minutes before the cut is needed. The 
 simulated clock: a twin run starts at 00:00, so the cut appears at 02:30.
 
 ## 2. Live demo script (7-minute pitch)
+
+The pitch uses the **web live view** (`dashboard/web/`, http://localhost:8600). It shows one
+sentence ("Food is safe."), the food estimate in large type and a temperature scale from −2 to
+12 °C. During a power cut the whole band turns red and the scale becomes a time scale from the
+start of the cut to "food at 8 °C, expected", with the big number showing **food safe until HH:MM**.
+The page does no analysis: it draws the `guardian/state` messages of the alert engine
+(`docs/interfaces.md` 2.5). The Streamlit app stays as the analyst view (link in the footer).
+
+**Before going on stage** (10 minutes before). All terminals are in the project root with the
+virtual environment active; `.env` holds the private `MQTT_PREFIX` (section 1), the Telegram token
+and the chat id. An `MQTT_PREFIX` set in the terminal wins over `.env`.
+
+| Terminal | Command | What you should see |
+|---|---|---|
+| 1 | `python dashboard/web/serve.py` | `web view on http://localhost:8600 (live, prefix ...)` |
+| 2 | `python dashboard/alert_engine.py --pcm 0 --no-maintenance` | `MQTT connected ... subscribed to .../guardian/data, .../twin/sensors, .../guardian/state/request` |
+| 3 | `python dashboard/telegram_bot.py --pcm 0` | then send `/status` from the phone: "no reading received yet" proves the bot works |
+
+Then open http://localhost:8600 in the browser on the projector and press F11. The page says
+"Waiting for the first reading. Start the device or the digital twin." and "no data" next to
+"Room 1". It connects to the broker over secure WebSockets (`wss://broker.hivemq.com:8884/mqtt`,
+then `ws://broker.hivemq.com:8000/mqtt` if that fails; set `MQTT_WS_URL` in `.env` for another
+broker). Optional: start the Wokwi ESP32 in TWIN mode; the footer then says "Data from the
+ESP32." instead of "Data from the digital twin."
+
+Start the engine, the bot and the page **before** the publisher: a listener that joins late
+misses the history the forecast learns from.
+
+**On stage** (the clock is the pitch time, `--speed 60` = one simulated minute per second):
+
+| Pitch time | Who / where | What to do | What the jury sees |
+|---|---|---|---|
+| 0:00 | Terminal 4 | `python scripts/twin_publisher.py --scenario power_cut --pcm 0 --onset-h 2.5 --cut-h 1 --hours 6 --speed 60` | "Food is safe." and "Air 2.6 °C, cooling normally." The air marker swings inside the 2 to 4 °C band as the compressor cycles, the heavier food marker barely moves, the 6 h trace fills from the left, and a slow dot breathes next to "live" |
+| ~2:30 | nothing to click | the twin cuts the mains (simulated 02:30) | The band turns red in one 0.5 s move: "Power cut since 02:30. Keep the door closed." The scale becomes a time scale starting at 02:30, the big number reads "02:40, safe time ready at", the sensors row says "Power off since 02:30" |
+| ~2:40 | nothing to click | the forecast window ends | The safe part of the bar grows to **food safe until 05:29**, with "Expected 05:32." and "Covered 15 of 16 test cuts." under the scale and "2 h 49 min of safe time left for the food." The alert list gets "Power cut. Food safe until 05:29." **Telegram** buzzes with the same alert |
+| ~3:00 | phone | send `/status` | Bot replies: room air, estimated food temperature, outside temperature, "Food safe until ..." |
+| ~2:40-3:30 | speaker | point at the trace | Room air (thin, blue) climbs towards the 8 °C line while the estimated food (thick, dark) stays far below it, which is why the countdown is about the food. The "now" marker walks along the bar |
+| ~3:30 | nothing to click | power returns (simulated 03:30) | The red band leaves: "Power is back. Food is safe." with "Power back after 1 h 0 min, food reached 4.7 °C." for 15 simulated minutes (15 s), then "Food is safe." again. The line stays in the alert list; Telegram receives the power-back message |
+| after | footer | click **HACCP log (CSV)** | The browser downloads `haccp_daily_log.csv`: one row per day with min/max/mean, door openings, power cuts with minutes and alerts sent. **Analyst view** opens the Streamlit app if it runs |
+
+The clock values above are those of the verified run on 30 Nov 2026 (twin seed 1). If time is
+short, `--speed 120` halves every delay; use it only without the ESP32 (in TWIN mode the firmware
+sends at most one `guardian/data` per second, which at x120 leaves about 5 readings in the
+10-minute forecast window).
+
+**When to fall back to the replay.** If the page says **"Broker not reachable."** (10 s without a
+connection), or nothing arrives after the publisher started, do not debug on stage:
+
+1. Click "open the replay view" in that message (it uses the server already running and plays
+   `data/generated/power_cut.csv`), or stop terminal 1 and run
+   `python dashboard/web/serve.py --replay data/generated/power_cut.csv --speed 60`, then reload
+   http://localhost:8600.
+2. The replay runs the same alert engine inside `serve.py`, on the file, from 30 simulated minutes
+   before its cut: normal for 30 s, the cut at 12:00, the forecast 10 s later (food safe until
+   14:16). The header says "replay". It starts when the page first connects; restart `serve.py`
+   to play it again. No Telegram in this mode. This file's cut lasts 3 h, so the food passes 8 °C
+   around 14:18 and the page says so: end the story at the forecast.
+
+Replay options: `--start-h` (hour of the file to start at), `--pcm` (else read from the file name
+`pcm_3kg` / `pcm_6kg`, else 0), `--maintenance`, `--speed`.
+
+### Second fallback: the Streamlit analyst view
 
 **Before going on stage** (10 minutes before):
 
@@ -175,8 +248,11 @@ The bot only answers the chat whose id is in `.env`. Commands from anyone else a
   profile learned on `data/generated/normal.csv`. They need several hours of data and are
   shown once per fault per recording. Measured in `results/table_detection.csv` (headline, 40
   twin runs per fault): a dirty condenser was found in 100 % of runs with no other rule firing;
-  a refrigerant leak was found in 47.5 % of runs, and in 70 % of the leak runs another rule also
-  fired after the leak started. So they are hints, not diagnoses. Keep them off
+  a refrigerant leak depends on when it starts. Within 36 h it was found in 19/20 runs when the
+  leak starts at noon and in 0/20 when it starts at midnight (the leak shows only in the hot
+  afternoon); with a 48 h window (a sensitivity check, not the headline) 19/20 and 20/20
+  (`results/key_numbers.json`). In 70 % of the leak runs another rule also fired after the leak
+  started. So they are hints, not diagnoses. Keep them off
   for the pitch (`--no-maintenance`, sidebar "Maintenance checks").
 - **The firmware `guardian/events` messages** (immediate power-cut notice) appear in "Recent
   events" on the dashboard. The bot sends only alerts.

@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "timestamp": "2026-11-26T02:48:10",
+  "room": "room-1",
+  "room_name": "Room 1",
+  "source": "twin",
+  "status": "alarm",
+  "stale_reason": null,
+  "headline": "Power cut since 02:30. Keep the door closed.",
+  "detail": "2 h 42 min of safe time left for the food.",
+  "age_s": 0.4,
+  "readings": {
+    "T_room": 5.88,
+    "T_food": 3.75,
+    "T_evap": 5.88,
+    "T_cond": 24.69,
+    "T_out": 22.71,
+    "door_open": false,
+    "door_open_min": 0.0,
+    "mains_ok": false,
+    "compressor_on": false,
+    "current_A": 0.0
+  },
+  "cut": {
+    "state": "active",
+    "basis": "food",
+    "cut_start": "2026-11-26T02:30:10",
+    "ready_at": "2026-11-26T02:40:10",
+    "safe_until": "2026-11-26T05:29:52",
+    "expected": "2026-11-26T05:32:10",
+    "lo_until": "2026-11-26T05:29:52",
+    "hi_until": "2026-11-26T05:32:10",
+    "safe_until_min": 179.7,
+    "expected_min": 182.0,
+    "lo_min": 179.7,
+    "hi_min": 182.0,
+    "elapsed_min": 18.0,
+    "minutes_left": 161.7,
+    "coverage": "Covered 15 of 16 test cuts.",
+    "history_warning": null,
+    "ambient_warning": null,
+    "pcm_kg": 0.0,
+    "message": ""
+  },
+  "alerts": [
+    {
+      "id": "room-1-power_cut-2026-11-26T02:40:10",
+      "time": "2026-11-26T02:40:10",
+      "type": "power_cut",
+      "severity": "critical",
+      "message": "Power cut detected at 02:30. Estimated safe time: 3 h 2 min (safe until 05:32). Keep the door closed.",
+      "summary": "Power cut. Food safe until 05:29."
+    }
+  ],
+  "history": null
+}

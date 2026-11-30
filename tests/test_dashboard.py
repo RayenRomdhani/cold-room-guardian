@@ -370,7 +370,7 @@ def test_alert_engine_publishes_schema_valid_alerts(cut_df: pd.DataFrame) -> Non
     """Twin power_cut replay through a fake MQTT client: power_cut and power_back, each once, valid."""
     published: list[tuple[str, str]] = []
     engine = AlertEngine(lambda topic, payload: published.append((topic, payload)), PREFIX,
-                         analysis.Analyzer(maintenance=False))
+                         analysis.Analyzer(maintenance=False), publish_state=False)
     for i, row in enumerate(cut_df.to_dict("records")):
         engine.on_message(f"{PREFIX}/twin/sensors", json.dumps(sensors_payload(row)).encode())
         if i % 30 == 0:
@@ -671,7 +671,7 @@ def test_engine_records_announce_the_ice_load(cut_df: pd.DataFrame) -> None:
     """Published records carry pcm_kg (extra field, still schema-valid)."""
     published: list[str] = []
     engine = AlertEngine(lambda t, p: published.append(p), PREFIX,
-                         analysis.Analyzer(maintenance=False, band=BAND0))
+                         analysis.Analyzer(maintenance=False, band=BAND0), publish_state=False)
     for row in cut_df.to_dict("records"):
         engine.on_message(f"{PREFIX}/twin/sensors", sensors_payload(row))
     engine.step()

@@ -1,4 +1,4 @@
-# Cold-Room Guardian — Interface contract (v1.2, 29 Nov 2026; v1.1 adds optional alert fields, v1.2 adds the optional ambient `T_out`)
+# Cold-Room Guardian — Interface contract (v1.2, 29 Nov 2026; v1.1 adds optional alert fields, v1.2 adds the optional ambient `T_out`; v1.4, 30 Nov, adds the `guardian/state` topic for the web view)
 
 Who uses this: the dashboard + Telegram team (Streamlit), the firmware (ESP32 / Wokwi) and the
 digital twin. If everyone sticks to this page, the pieces plug together without waiting on each other.
@@ -52,6 +52,8 @@ All payloads are JSON, UTF-8, QoS 0.
 | `{prefix}/guardian/data` | ESP32 → dashboard | every 10 s (twin mode: see 2.2) |
 | `{prefix}/guardian/events` | ESP32 → dashboard, bot | when an event happens |
 | `{prefix}/guardian/alerts` | analytics (Python) → dashboard, bot | when an alert is raised |
+| `{prefix}/guardian/state` | analytics (Python) → web live view (v1.4) | at most 1/s, see 2.5 |
+| `{prefix}/guardian/state/request` | web live view → analytics (v1.4) | any payload: send the 6 h history now |
 
 All example numbers below are illustrative, not results. Schemas (JSON Schema draft 2020-12) are in
 `docs/schemas/`, one example per message in `docs/examples/`; `tests/test_contract.py` checks that they agree.
@@ -149,6 +151,30 @@ situation changed (a different type was raised for that room, e.g. `power_back` 
 15 minutes (900 s) have passed. An alert whose `id` was already received is always dropped first:
 re-running the analysis on a growing log returns the earlier alerts again with the same ids. The
 Python helper `coldroom.alerts.Deduplicator` implements both rules.
+
+### 2.5 `guardian/state` — derived state for the web live view (added in v1.4)
+Schema: [`schemas/state.json`](schemas/state.json), example: [`examples/state.json`](examples/state.json).
+
+The web view (`dashboard/web/`) does no analysis. The alert engine (`dashboard/alert_engine.py`,
+builder in `dashboard/web_state.py`) publishes the state of the room after a step that received a
+new frame, **at most once per second**, and every 5 s while nothing arrives. QoS 0, not retained.
+
+| Field | Notes |
+|---|---|
+| v | message version, `1` |
+| timestamp, room, room_name | time of the last reading (data clock, ISO 8601, null before the first one); `room-1` and `Room 1` |
+| source | `esp32`, `twin`, `replay` (serve.py) or `none` |
+| status | `normal`, `warning`, `alarm` (power cut, food above 8 °C, no cooling) or `stale` |
+| stale_reason | `no_data` (nothing received yet), `no_frame` (no frame for more than 20 s, a design choice), else null |
+| headline, detail | plain sentences for the owner, e.g. "Food is safe." / "Air 3.3 °C, cooling normally." |
+| age_s | real seconds since the engine received the last frame |
+| readings | `T_room`, `T_food` (virtual food probe), `T_evap`, `T_cond`, `T_out` (null without the ambient probe), `door_open`, `door_open_min`, `mains_ok`, `compressor_on`, `current_A` |
+| cut | null while the mains are on. Else `state` (`estimating` during the 10 min window, `active`, `no_estimate`), `basis` (`food` or `air`), `cut_start`, `ready_at`, `safe_until` (headline: lower end of the tested range, else the forecast), `expected` (the forecast), `lo_until`, `hi_until`, the same in minutes from `cut_start` (`safe_until_min`, `expected_min`, `lo_min`, `hi_min`, `elapsed_min`), `minutes_left`, `coverage` (e.g. "Covered 15 of 16 test cuts.") or the amber `history_warning` that replaces it, `ambient_warning` (no ambient probe), `pcm_kg`, `message` |
+| alerts | the last 10 alert records, newest first: `id`, `time`, `type`, `severity`, `message` and a short owner line `summary` |
+| history | null, or the last 6 h averaged per minute: `t0`, `step_s` (60), `t` (seconds from `t0`), `air`, `food`, `mains`. Sent every 30 s and in the next state after any message on `{prefix}/guardian/state/request` (the page sends `{}` there when it connects) |
+
+`serve.py --replay` adds an optional `replay` object (`file`, `speed`, `ended`). Readers must ignore
+fields they do not know.
 
 ---
 
