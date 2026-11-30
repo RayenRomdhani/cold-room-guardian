@@ -64,6 +64,7 @@ class AlertEngine:
         out = []
         for a in new:
             rec = a.to_dict()
+            rec["pcm_kg"] = self.analyzer.m_ice    # extra field (schema allows it): ice load used
             if self.publish(self.topics["alerts"], json.dumps(rec, ensure_ascii=False)) is False:
                 continue                                 # not connected: retried on the next step
             self._published.add(a.id)

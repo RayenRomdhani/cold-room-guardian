@@ -442,7 +442,8 @@ def test_load_margins_from_table(tmp_path: Path) -> None:
 def test_load_margins_prefers_json(tmp_path: Path) -> None:
     """results/safetime_margins.json wins over the table when both exist."""
     _write_table(tmp_path)
-    (tmp_path / "safetime_margins.json").write_text(json.dumps({"no_pcm": {"8": {
+    (tmp_path / "safetime_margins.json").write_text(json.dumps({
+        "description": "test", "source": "test", "no_pcm": {"pcm_kg": 0.0, "8": {
         "margin_lo_min": 4.0, "margin_hi_min": 1.0, "coverage": 0.875, "n": 16}, "4": {
         "margin_lo_min": 0.5, "margin_hi_min": 0.2, "coverage": 0.9, "n": 16}}}), encoding="utf-8")
     band = analysis.load_margins(0.0, tmp_path)
@@ -455,9 +456,11 @@ def test_real_results_margins_when_present() -> None:
     """The run_all table, when generated, gives a validated band for 0, 3 and 6 kg."""
     if not (ROOT / "results" / "table_safetime.csv").exists():
         pytest.skip("results/table_safetime.csv not generated")
+    has_json = (ROOT / "results" / "safetime_margins.json").exists()
     for kg in (0.0, 3.0, 6.0):
         band = analysis.load_margins(kg)
         assert band.validated and band.n, kg
+        assert band.source == ("safetime_margins.json" if has_json else "table_safetime.csv"), kg
 
 
 def test_air_tau_is_injected_with_ice(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
@@ -611,3 +614,141 @@ def test_power_cut_message_gives_the_lower_end_and_coverage() -> None:
     a = state.alert_from_payload(json.loads((EXAMPLES / "alert_power_cut.json").read_text(encoding="utf-8")))
     text = telegram_bot.format_alert(a, BAND0)
     assert "plan for 14:20" in text and "covered 15/16 test cuts" in text and a.message in text
+
+
+# =============== fix round 2: history shorter than the tested cuts ===============
+BAND6 = analysis.Band(6.0, {8.0: (8.1, 0.0)}, 11, 16, "test")
+
+
+def test_tested_history_comes_from_the_sweep_settings() -> None:
+    """N = EVALUATION.safetime_onset_h: the sweep starts every test cut at onset + offset (>= 0)."""
+    from coldroom.config import EVALUATION
+    assert analysis.TESTED_HISTORY_H == EVALUATION.safetime_onset_h
+
+
+def test_short_history_with_ice_replaces_the_coverage_label() -> None:
+    """With ice packs and less history than the tested cuts: amber warning instead of the coverage."""
+    n = analysis.TESTED_HISTORY_H
+    label, warning = BAND6.range_texts(1.0)
+    assert label is None
+    assert warning == (f"Range tested after ≥{n:g} h of normal running; only 1.0 h available. "
+                       "Plan for a shorter time.")
+    assert BAND6.range_texts(n) == ("covered 11/16 test cuts", None)
+    assert BAND0.range_texts(1.0) == ("covered 15/16 test cuts", None)          # never at 0 kg
+    assert analysis.Band(2.0).range_texts(1.0) == ("range not validated for 2 kg", None)
+
+
+def test_short_history_warning_in_countdown_and_status() -> None:
+    """6 kg after 1 h: countdown history_h, describe_countdown and the bot's /status carry the warning."""
+    df = twin_v2.simulate("power_cut", pcm_kg=6.0, onset_h=1.0, cut_h=1.0, hours=2.5, seed=1)
+    start = df.timestamp[df.mains_ok.diff() == -1].iloc[0]
+    live = df[df.timestamp <= start + pd.Timedelta(minutes=15)]
+    an = analysis.Analyzer(m_ice=6.0, maintenance=False, band=BAND6)
+    cd = state.countdown(live, an.alerts(live))
+    assert cd.state == "active" and cd.history_h == pytest.approx(1.0, abs=0.01)
+    label, warning = BAND6.range_texts(cd.history_h)
+    text = state.describe_countdown(cd, label, warning)
+    assert "only 1.0 h available" in text and "covered" not in text
+    bot = telegram_bot.Bot(telegram_bot.Telegram(FAKE_TOKEN, "42", session=FakeSession()),
+                           analyzer=an, band=BAND6)
+    for row in live.to_dict("records"):
+        bot.on_message(f"{PREFIX}/twin/sensors", sensors_payload(row), PREFIX)
+    bot.step()
+    status = telegram_bot.format_status(bot.buffer.snapshot(), bot.alerts, bot.current_band())
+    assert "only 1.0 h available" in status and "Plan for a shorter time." in status
+
+
+def test_bot_uses_the_engines_ice_load() -> None:
+    """The engine announces pcm_kg in its records; the bot's label follows it, else its own --pcm."""
+    bot = telegram_bot.Bot(telegram_bot.Telegram(None, None, session=FakeSession()), band=BAND0)
+    assert bot.current_band() is BAND0
+    payload = json.loads((EXAMPLES / "alert_power_cut.json").read_text(encoding="utf-8"))
+    bot.on_message(f"{PREFIX}/guardian/alerts", {**payload, "pcm_kg": 3.0}, PREFIX)
+    assert bot.current_band().m_ice == 3.0
+
+
+def test_engine_records_announce_the_ice_load(cut_df: pd.DataFrame) -> None:
+    """Published records carry pcm_kg (extra field, still schema-valid)."""
+    published: list[str] = []
+    engine = AlertEngine(lambda t, p: published.append(p), PREFIX,
+                         analysis.Analyzer(maintenance=False, band=BAND0))
+    for row in cut_df.to_dict("records"):
+        engine.on_message(f"{PREFIX}/twin/sensors", sensors_payload(row))
+    engine.step()
+    recs = [json.loads(p) for p in published]
+    assert recs and all(r["pcm_kg"] == 0.0 for r in recs)
+    for r in recs:
+        jsonschema.validate(r, ALERT_SCHEMA)
+
+
+# =============== setup helpers (--chat-id, --test) ===============
+class UpdatesSession(FakeSession):
+    """getUpdates answers with fixed updates."""
+
+    def __init__(self, result: list[dict], fail: bool = False) -> None:
+        super().__init__(fail)
+        self.result = result
+
+    def get(self, url, params=None, timeout=None):
+        self.calls.append(("get", url, params or {}))
+        if self.fail:
+            raise requests.ConnectionError(f"Max retries exceeded with url: {url}")
+        return FakeResponse({"ok": True, "result": self.result})
+
+
+def test_chat_id_helper_prints_ids_without_the_token(capsys: pytest.CaptureFixture[str],
+                                                     caplog: pytest.LogCaptureFixture) -> None:
+    """--chat-id: one line per chat that messaged the bot; the token never appears."""
+    upd = [{"update_id": 1, "message": {"chat": {"id": 987654321, "type": "private", "first_name": "Owner"}}},
+           {"update_id": 2, "message": {"chat": {"id": 987654321, "type": "private", "first_name": "Owner"}}},
+           {"update_id": 3, "message": {"chat": {"id": -100123, "type": "group", "title": "Shop"}}}]
+    session = UpdatesSession(upd)
+    assert telegram_bot.cmd_chat_id(telegram_bot.Telegram(FAKE_TOKEN, None, session=session)) == 0
+    out = capsys.readouterr().out
+    assert out.count("Chat id: 987654321") == 1 and "Chat id: -100123  (group, Shop)" in out
+    assert "TELEGRAM_CHAT_ID=" in out and FAKE_TOKEN not in out
+    (kind, url, params), = session.calls
+    assert kind == "get" and url.endswith("/getUpdates") and "offset" not in params
+    assert telegram_bot.cmd_chat_id(telegram_bot.Telegram(FAKE_TOKEN, None, session=UpdatesSession([]))) == 1
+    assert "No chat yet" in capsys.readouterr().out
+    caplog.handler.addFilter(telegram_bot.RedactFilter(FAKE_TOKEN))
+    with caplog.at_level(logging.INFO):
+        assert telegram_bot.cmd_chat_id(
+            telegram_bot.Telegram(FAKE_TOKEN, None, session=UpdatesSession([], fail=True))) == 1
+    assert FAKE_TOKEN not in caplog.text + capsys.readouterr().out
+    none = FakeSession()
+    assert telegram_bot.cmd_chat_id(telegram_bot.Telegram(None, None, session=none)) == 1
+    assert none.calls == [] and "TELEGRAM_TOKEN is missing" in capsys.readouterr().out
+
+
+def test_test_helper_sends_the_brief_message(capsys: pytest.CaptureFixture[str]) -> None:
+    """--test: sendMessage with the brief's test text to the chat id; nothing sent without a token."""
+    session = FakeSession()
+    assert telegram_bot.cmd_test(telegram_bot.Telegram(FAKE_TOKEN, "42", session=session)) == 0
+    (kind, url, data), = session.calls
+    assert url.endswith("/sendMessage") and data == {"chat_id": "42", "text": telegram_bot.TEST_MESSAGE}
+    assert "sent" in capsys.readouterr().out
+    none = FakeSession()
+    assert telegram_bot.cmd_test(telegram_bot.Telegram(None, "42", session=none)) == 1
+    out = capsys.readouterr().out
+    assert none.calls == [] and "DRY RUN" in out and "Not sent" in out
+    assert telegram_bot.cmd_test(telegram_bot.Telegram(FAKE_TOKEN, "42", session=FakeSession(fail=True))) == 1
+    assert FAKE_TOKEN not in capsys.readouterr().out
+
+
+def test_helper_flags_read_the_token_from_dotenv_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      capsys: pytest.CaptureFixture[str]) -> None:
+    """main(--chat-id / --test) with an empty .env: no network call, exit code 1, token from env ignored."""
+    import sys
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)          # main() installs hooks
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    monkeypatch.setenv("TELEGRAM_TOKEN", FAKE_TOKEN)
+    env = tmp_path / ".env"
+    env.write_text("TELEGRAM_TOKEN=\nTELEGRAM_CHAT_ID=\n", encoding="utf-8")
+    called = []
+    monkeypatch.setattr(telegram_bot.requests, "Session", lambda: called.append(1) or FakeSession())
+    assert telegram_bot.main(["--chat-id", "--env", str(env)]) == 1
+    assert telegram_bot.main(["--test", "--env", str(env)]) == 1
+    assert FAKE_TOKEN not in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        telegram_bot.parse_args(["--chat-id", "--test"])

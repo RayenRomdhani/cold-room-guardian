@@ -202,6 +202,7 @@ class Snapshot:
     n_messages: int
     last_message_age_s: float | None
     generation: int           # changes when the buffer is cleared (new recording)
+    pcm_kg: float | None = None   # ice load announced by the alert engine (extra record field)
 
 
 class Buffer:
@@ -226,6 +227,7 @@ class Buffer:
         self._n = 0
         self._generation = 0
         self._has_twin = False
+        self._pcm_kg: float | None = None
 
     def add(self, kind: str | None, payload: Mapping) -> bool:
         """Store one decoded message of ``kind``; False when it is ignored or invalid."""
@@ -244,6 +246,9 @@ class Buffer:
                 if a.id not in self._alerts and len(self._alerts) >= ALERTS_MAX:
                     self._alerts.pop(next(iter(self._alerts)))
                 self._alerts[a.id] = a
+                kg = _number(payload.get("pcm_kg"))
+                if kg is not None and kg >= 0:
+                    self._pcm_kg = kg
             else:
                 return False
             self._touch()
@@ -299,7 +304,7 @@ class Buffer:
                 source = "twin" if self._has_twin else "none"
             age = None if self._last_msg is None else now - self._last_msg
             return Snapshot(list(self._rows), list(self._events), list(self._alerts.values()),
-                            source, self._n, age, self._generation)
+                            source, self._n, age, self._generation, self._pcm_kg)
 
 
 # =============== frame ===============
@@ -421,6 +426,7 @@ class Countdown:
     when the record has one, else the point forecast. ``expected_until`` is the point forecast.
     ``lo_until`` / ``hi_until`` are the range (None when not validated). ``ambient_probe`` is
     False when the recording has no outside temperature (the forecast then assumes 25 degC).
+    ``history_h`` is the normal running recorded before the cut (first row to cut start), in hours.
     """
 
     state: str
@@ -435,6 +441,7 @@ class Countdown:
     message: str = ""
     expected_until: pd.Timestamp | None = None
     ambient_probe: bool = True
+    history_h: float = 0.0
 
 
 #: Shown when no power_cut record exists after the forecast window (team wording pending).
@@ -463,6 +470,7 @@ def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
     start, now = ts.iloc[a], ts.iloc[-1]
     ready = start + pd.Timedelta(minutes=window_min)
     probe = has_ambient(df)
+    hist = (start - ts.iloc[0]).total_seconds() / 3600.0
     if pd.api.types.is_numeric_dtype(df["timestamp"]):
         key = f"{float(df['timestamp'].iloc[a]):.0f}"
     else:
@@ -471,11 +479,13 @@ def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
     mine.sort(key=lambda x: x.type != "power_cut")
     if not mine:
         if now < ready:
-            return Countdown("estimating", start, now, ready, ambient_probe=probe)
-        return Countdown("no_estimate", start, now, ready, message=missing_message, ambient_probe=probe)
+            return Countdown("estimating", start, now, ready, ambient_probe=probe, history_h=hist)
+        return Countdown("no_estimate", start, now, ready, message=missing_message, ambient_probe=probe,
+                         history_h=hist)
     al = mine[0]
     if al.safe_time_min is None:
-        return Countdown("no_estimate", start, now, ready, message=al.message, ambient_probe=probe)
+        return Countdown("no_estimate", start, now, ready, message=al.message, ambient_probe=probe,
+                         history_h=hist)
     expected = start + pd.Timedelta(minutes=al.safe_time_min)
     air_only = al.air_safe_time_min is not None and al.air_safe_time_min == al.safe_time_min
     lo = hi = None
@@ -484,13 +494,14 @@ def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
         hi = start + pd.Timedelta(minutes=al.safe_time_hi_min)
     until = lo if lo is not None else expected
     return Countdown("active", start, now, ready, until, lo, hi, (until - now).total_seconds() / 60.0,
-                     "air" if air_only else "food", al.message, expected, probe)
+                     "air" if air_only else "food", al.message, expected, probe, hist)
 
 
-def describe_countdown(cd: Countdown, band_label: str | None = None) -> str:
+def describe_countdown(cd: Countdown, band_label: str | None = None, warning: str | None = None) -> str:
     """One-paragraph text of a countdown (Telegram /status and the screen reader text).
 
-    ``band_label``: how the range was validated (``Band.label()``), added after the range.
+    ``band_label``: how the range was validated (``Band.label()``), added after the range;
+    ``warning``: added at the end when the range does not apply (``Band.range_texts``).
     """
     since = f"Power cut since {fmt_clock(cd.cut_start)}."
     if cd.state == "estimating":
@@ -506,7 +517,8 @@ def describe_countdown(cd: Countdown, band_label: str | None = None) -> str:
         text += f" ({band_label})"
     left = cd.minutes_left or 0.0
     text += f", {fmt_duration(left)} left." if left > 0 else ", safe time is over."
-    return text + " Keep the door closed."
+    text += " Keep the door closed."
+    return f"{text} {warning}" if warning else text
 
 
 # =============== status banner ===============

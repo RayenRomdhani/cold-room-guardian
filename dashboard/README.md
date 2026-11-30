@@ -70,7 +70,10 @@ twice), so the engine uses a commissioning value learned once on a no-ice histor
 of history gives an estimate (`--pcm 3` and `--pcm 6` were run live with `--onset-h 1`). But the
 tested range ("covered 15/16 test cuts") was measured on cuts after 12 h of normal running. On
 short twin runs with ice packs, the lower end was later than the twin's true food time in some
-runs (6 kg, 1 h of history: lower end 305 min vs true 294 min). **For the pitch use `--pcm 0`;**
+runs (6 kg, 1 h of history: lower end 305 min vs true 294 min). In that case the dashboard and
+the bot's `/status` replace the coverage with an amber line: "Range tested after ≥12 h of normal
+running; only 1.0 h available. Plan for a shorter time." (the 12 h is read from
+`EVALUATION.safetime_onset_h`, the cut start of the tested cuts). **For the pitch use `--pcm 0`;**
 show the ice-pack cases in Replay (`pcm_3kg.csv`, `pcm_6kg.csv`, 12 h of history), or start the
 publisher with `--onset-h 12` at least 12 minutes before the cut is needed. The clock shown is the
 simulated clock: a twin run starts at 00:00, so the cut appears at 02:30.
@@ -128,15 +131,28 @@ cut comes after 6 s and the countdown 2 s later (no Telegram in this mode).
 4. Open the file `.env` in the project folder (copy `.env.example` if it does not exist) and paste
    it after `TELEGRAM_TOKEN=`, with no spaces. `.env` is in `.gitignore`, so it never goes to GitHub.
 5. On the phone, open your new bot and press **Start** (or send `/start`).
-6. In a browser on your own computer, open
-   `https://api.telegram.org/bot<TOKEN>/getUpdates`, replacing `<TOKEN>` with your token (keep
-   the word `bot` in front of it). In the text that appears, find `"chat":{"id":` followed by a
-   number, e.g. `"chat":{"id":987654321,...`. That number is your **chat id**. If the page shows
-   `"result":[]`, send another message to the bot and reload.
-7. Put the number after `TELEGRAM_CHAT_ID=` in `.env`. Then **delete that page from the browser
-   history** (the address contains the token): open the history (Ctrl+H), find
-   `api.telegram.org`, and remove it.
-8. Run `python dashboard/telegram_bot.py` and send `/status` to the bot. It should answer.
+6. On the laptop, from the project folder, run
+
+   ```
+   python dashboard/telegram_bot.py --chat-id
+   ```
+
+   It prints a line like `Chat id: 987654321  (private, ...)`. If it says "No chat yet", send
+   another message to the bot and run it again.
+7. Put that number after `TELEGRAM_CHAT_ID=` in `.env`.
+8. Check the whole chain:
+
+   ```
+   python dashboard/telegram_bot.py --test
+   ```
+
+   The phone receives "Cold-Room Guardian: test message, the bot is working." and the terminal
+   prints "Test message sent".
+9. Run `python dashboard/telegram_bot.py` and send `/status` to the bot. It should answer.
+
+Both helpers read the token from `.env` only and never print it, so there is no need to paste the
+token into a browser address (which would leave it in the browser history). The `--chat-id` and
+`--test` options are setup helpers adapted from the Group 4 prototype.
 
 The bot only answers the chat whose id is in `.env`. Commands from anyone else are ignored.
 

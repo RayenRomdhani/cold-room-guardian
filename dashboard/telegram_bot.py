@@ -17,6 +17,11 @@ Run from the project root::
     python dashboard/telegram_bot.py                  # alerts from guardian/alerts
     python dashboard/telegram_bot.py --source data    # compute the alerts here
     python dashboard/telegram_bot.py --dry-run        # print, never send
+
+Setup helpers (adapted from the Group 4 prototype), token read from ``.env``::
+
+    python dashboard/telegram_bot.py --chat-id        # print the chat id(s) that messaged the bot
+    python dashboard/telegram_bot.py --test           # send a test message to TELEGRAM_CHAT_ID
 """
 from __future__ import annotations
 
@@ -53,6 +58,8 @@ POLL_TIMEOUT_S = 25          # choice: long-polling wait of getUpdates (Telegram
 BACKOFF_MIN_S = 1.0
 BACKOFF_MAX_S = 60.0
 STEP_S = 1.0                 # choice: alerts checked once per second
+#: Test message of the Group 4 brief (Step 1.4).
+TEST_MESSAGE = "Cold-Room Guardian: test message, the bot is working."
 HELP = ("Cold-Room Guardian bot. I send an alert when something goes wrong in the cold room.\n"
         "Send /status to get the latest temperatures and, during a power cut, the safe time.")
 
@@ -105,11 +112,14 @@ def format_status(snap: state.Snapshot, alerts: Sequence[Alert], band: Band | No
     lines.append(f"Door: {'OPEN for %.0f min' % k.door_open_min if k.door_open else 'closed'}")
     lines.append(f"Mains power: {'OK' if k.mains_ok else 'POWER CUT'}")
     cd = state.countdown(df, alerts)
-    lines.append(state.describe_countdown(cd, band.label() if band else None) if cd else "No power cut.")
+    if cd is None:
+        lines.append("No power cut.")
+    else:
+        label, warning = band.range_texts(cd.history_h) if band else (None, None)
+        lines.append(state.describe_countdown(cd, label, warning))
     if cd is not None and not cd.ambient_probe:
         lines.append(no_ambient_warning())
     return "\n".join(lines)
-
 
 
 # =============== Telegram API with backoff ===============
@@ -216,6 +226,26 @@ class Telegram:
                 sent += 1
         return sent
 
+    def chats(self) -> list[dict] | None:
+        """Chats that sent the bot a message (``getUpdates``, no offset: nothing is consumed).
+
+        ``[{"id", "type", "name"}]`` without duplicates, None on error or without a token.
+        """
+        if not self._token:
+            return None
+        body = self._call("getUpdates", "get", {"timeout": 0}, HTTP_TIMEOUT_S)
+        if body is None:
+            return None
+        out: dict[str, dict] = {}
+        for u in body.get("result") or []:
+            msg = u.get("message") or u.get("edited_message") or u.get("my_chat_member") or {}
+            chat = msg.get("chat") or {}
+            if "id" in chat:
+                name = chat.get("title") or chat.get("first_name") or chat.get("username") or ""
+                out.setdefault(str(chat["id"]), {"id": str(chat["id"]), "type": chat.get("type", "?"),
+                                                 "name": name})
+        return list(out.values())
+
     def get_updates(self, offset: int | None) -> list[dict] | None:
         """Long-poll ``getUpdates``; None on error (the caller backs off)."""
         if self.dry_run:
@@ -240,6 +270,7 @@ class Bot:
         """
         self.tg, self.analyzer, self.prefix = tg, analyzer, prefix
         self.band = band if band is not None else (analyzer.band if analyzer is not None else None)
+        self._bands: dict[float, Band] = {}
         self.buffer = state.Buffer()
         self.dedup = Deduplicator()
         self.alerts: list[Alert] = []
@@ -252,6 +283,15 @@ class Bot:
         if kind == "alerts" and self.analyzer is not None:
             return False                       # computing here: ignore published alerts
         return self.buffer.add_message(kind, payload)
+
+    def current_band(self) -> Band | None:
+        """Band of the ice load the alert engine announces (``pcm_kg`` in its records), else ours."""
+        kg = self.buffer.snapshot().pcm_kg if self.analyzer is None else None
+        if kg is None:
+            return self.band
+        if kg not in self._bands:
+            self._bands[kg] = load_margins(kg)
+        return self._bands[kg]
 
     def step(self) -> int:
         """Send the alerts that pass the de-duplication rule; returns how many."""
@@ -266,7 +306,7 @@ class Bot:
         new = self.dedup.filter(current)
         for a in new:
             LOG.info("sending alert %s (%s)", a.type, a.severity)
-            self.tg.send(format_alert(a, self.band))
+            self.tg.send(format_alert(a, self.current_band()))
         self.tg.flush()
         return len(new)
 
@@ -285,7 +325,7 @@ class Bot:
             return
         command = text.split()[0].split("@")[0]
         if command == "/status":
-            self.tg.send(format_status(self.buffer.snapshot(), self.alerts, self.band))
+            self.tg.send(format_status(self.buffer.snapshot(), self.alerts, self.current_band()))
         elif command in ("/start", "/help"):
             self.tg.send(HELP)
 
@@ -359,6 +399,36 @@ def install_excepthooks(secret: str | None) -> None:
     sys.excepthook, threading.excepthook = main_hook, thread_hook
 
 
+# =============== setup helpers (adapted from the Group 4 prototype) ===============
+def cmd_chat_id(tg: Telegram) -> int:
+    """Print the chat id(s) that messaged the bot; exit code 0 when at least one was found."""
+    if not tg._token:
+        print("TELEGRAM_TOKEN is missing in .env: paste the token from @BotFather first.")
+        return 1
+    chats = tg.chats()
+    if chats is None:
+        print("Could not reach Telegram (see the log line above); check the token and the network.")
+        return 1
+    if not chats:
+        print("No chat yet: open your bot in Telegram, press Start (or send any message), then run again.")
+        return 1
+    for c in chats:
+        print(f"Chat id: {c['id']}  ({c['type']}{', ' + c['name'] if c['name'] else ''})")
+    print("Put the id after TELEGRAM_CHAT_ID= in .env.")
+    return 0
+
+
+def cmd_test(tg: Telegram) -> int:
+    """Send the brief's test message to TELEGRAM_CHAT_ID; exit code 0 when it went out."""
+    if tg.dry_run:
+        tg.send(TEST_MESSAGE)
+        print("Not sent: TELEGRAM_TOKEN and TELEGRAM_CHAT_ID are both needed in .env (or --dry-run was given).")
+        return 1
+    ok = tg.send(TEST_MESSAGE)
+    print("Test message sent: check your phone." if ok else "Test message NOT sent (see the log line above).")
+    return 0 if ok else 1
+
+
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     """Command line; broker settings default to ``.env``, then to the contract defaults."""
     env = broker_settings()
@@ -369,6 +439,10 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                    help="kg of ice / PCM in the room (forecast with --source data; range label always)")
     p.add_argument("--room", default=state.ROOM_DEFAULT)
     p.add_argument("--dry-run", action="store_true", help="print the messages, never send")
+    helper = p.add_mutually_exclusive_group()
+    helper.add_argument("--chat-id", action="store_true",
+                        help="setup: print the chat id(s) that messaged the bot, then exit")
+    helper.add_argument("--test", action="store_true", help="setup: send a test message, then exit")
     p.add_argument("--env", type=Path, default=ROOT / ".env", help="file holding TELEGRAM_TOKEN / _CHAT_ID")
     p.add_argument("--host", default=env.host)
     p.add_argument("--port", type=int, default=env.port)
@@ -387,6 +461,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     for noisy in ("urllib3", "requests"):          # their DEBUG lines contain the request URL
         logging.getLogger(noisy).setLevel(logging.WARNING)
     tg = Telegram(token, chat)
+    if args.chat_id:
+        return cmd_chat_id(Telegram(*load_telegram_config(args.env)))
+    if args.test:
+        return cmd_test(tg)
     if tg.dry_run:
         LOG.info("dry run: %s; messages are printed, nothing is sent",
                  "--dry-run given" if args.dry_run else "no TELEGRAM_TOKEN / TELEGRAM_CHAT_ID in .env")

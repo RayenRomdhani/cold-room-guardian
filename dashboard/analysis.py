@@ -34,7 +34,8 @@ import pandas as pd
 
 from coldroom import detection, product, safetime, twin_v2
 from coldroom.alerts import Alert, Forecaster, air_forecaster, alerts_for, with_product
-from coldroom.config import DETECTION_TWIN, LIMITS, PRODUCT_PROBE, ProductProbeConfig, SafeTimeConfig
+from coldroom.config import (DETECTION_TWIN, EVALUATION, LIMITS, PRODUCT_PROBE, ProductProbeConfig,
+                             SafeTimeConfig)
 from coldroom.features import cycle_features
 
 LOG = logging.getLogger(__name__)
@@ -49,6 +50,12 @@ P8 = product.key(LIMITS.T_high)
 CASES = {0.0: "no_pcm", 3.0: "pcm_3kg", 6.0: "pcm_6kg"}
 
 Margins = dict[float, tuple[float, float]]
+
+#: Hours of normal running before the cut in the test cuts the margins were measured on. The
+#: safe-time sweep (coldroom.evaluation._sweep_rows) starts each cut at
+#: ``EVALUATION.safetime_onset_h + offset`` with offsets >= 0, so every tested cut had at least
+#: this much history. (``EVALUATION.history_h`` is the separate no-PCM history tau is learned on.)
+TESTED_HISTORY_H = EVALUATION.safetime_onset_h
 
 
 # =============== margins (empirical band) ===============
@@ -70,6 +77,22 @@ class Band:
     def validated(self) -> bool:
         """True when the 8 degC margins are known."""
         return LIMITS.T_high in self.margins
+
+    def history_warning(self, history_h: float | None) -> str | None:
+        """Amber warning when ice packs are used with less pre-cut history than the tested cuts.
+
+        None at 0 kg (tau and the window come from the same kind of history as the tests), when
+        the range is not validated anyway, or when the history is long enough.
+        """
+        if self.m_ice <= 0 or not self.validated or history_h is None or history_h >= TESTED_HISTORY_H:
+            return None
+        return (f"Range tested after ≥{TESTED_HISTORY_H:g} h of normal running; only "
+                f"{history_h:.1f} h available. Plan for a shorter time.")
+
+    def range_texts(self, history_h: float | None) -> tuple[str | None, str | None]:
+        """``(label, warning)``: the coverage label, replaced by the warning when it applies."""
+        warning = self.history_warning(history_h)
+        return (None, warning) if warning else (self.label(), None)
 
     def label(self) -> str:
         """Text shown next to the range on the screen and in Telegram."""
@@ -95,6 +118,12 @@ def _from_json(path: Path, case: str) -> tuple[Margins, int | None, int | None] 
         return None
     margins, cov = {}, (None, None)
     for lim, r in rows.items():
+        try:
+            float(lim)
+        except ValueError:
+            continue                          # other keys of the case (e.g. "pcm_kg")
+        if not isinstance(r, dict):
+            continue
         lo, hi = float(r.get("margin_lo_min", np.nan)), float(r.get("margin_hi_min", np.nan))
         if np.isfinite(lo) and np.isfinite(hi):
             margins[float(lim)] = (lo, hi)
@@ -153,7 +182,6 @@ def fallback_mae_range(results: Path = RESULTS) -> tuple[float, float] | None:
         return (float(t.MAE_min.min()), float(t.MAE_min.max())) if len(t) else None
     except (OSError, ValueError, AttributeError, KeyError):
         return None
-
 
 
 def no_ambient_warning() -> str:

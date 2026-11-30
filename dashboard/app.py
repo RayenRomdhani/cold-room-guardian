@@ -80,6 +80,8 @@ CSS = f"""
 .crg-count .warn {{font-size: 1.2rem; font-weight: 700; color: {state.PALETTE['critical']};}}
 .crg-offline {{background: {state.PALETTE['critical']}; color: #FFF; border-radius: 10px;
                padding: 8px 16px; font-size: 1.3rem; font-weight: 700; margin: 4px 0 10px 0;}}
+.crg-count .amber {{font-size: 1.2rem; font-weight: 700; color: #000; background: {state.PALETTE['warning']};
+                     border-radius: 8px; padding: 4px 10px; margin: 4px 0; display: inline-block;}}
 .crg-count .note {{font-size: 0.95rem; color: #555;}}
 .crg-tile {{border: 1px solid #D5D9DE; border-left: 10px solid #D5D9DE; border-radius: 12px;
             background: #FFF; padding: 10px 14px; min-height: 128px;}}
@@ -215,6 +217,7 @@ def render_countdown(cd: state.Countdown, band: Band) -> None:
     test cuts, or "range not validated for X kg").
     """
     since = f"Power cut since {state.fmt_clock(cd.cut_start)}"
+    label, history_warn = band.range_texts(cd.history_h)
     if cd.state == "estimating":
         big = "Estimating the safe time..."
         left = f"Ready at {state.fmt_clock(cd.ready_at)} (needs the first minutes of the cut)"
@@ -228,15 +231,17 @@ def render_countdown(cd: state.Countdown, band: Band) -> None:
         left = f"{state.fmt_duration(mins)} left" if mins > 0 else "Safe time is over"
         if cd.lo_until is not None and cd.hi_until is not None and cd.expected_until is not None:
             left += f" · expected {state.fmt_clock(cd.expected_until)}"
-            rng = (f"Range {state.fmt_clock(cd.lo_until)} to {state.fmt_clock(cd.hi_until)}"
-                   f" ({band.label()}) · {since}")
+            rng = f"Range {state.fmt_clock(cd.lo_until)} to {state.fmt_clock(cd.hi_until)}"
+            rng += f" ({label}) · {since}" if label else f" · {since}"
         elif cd.basis == "food":
-            rng = f"{since} · {band.label()}"
+            rng = f"{since} · {label}" if label else since
         else:
             rng = since
         note = ("Food = estimated food temperature (virtual probe) reaching 8 °C. Keep the door closed."
                 if cd.basis == "food" else "Room air reaching 8 °C (no food estimate). Keep the door closed.")
     warn = "" if cd.ambient_probe else f"<div class='warn'>{html.escape(no_ambient_warning())}</div>"
+    if history_warn and cd.state == "active" and cd.basis == "food":
+        warn += f"<div class='amber'>{html.escape(history_warn)}</div>"
     st.markdown(f"<div class='crg-count'><div class='big'>{html.escape(big)}</div>"
                 f"<div class='left'>{html.escape(left)}</div><div class='band'>{html.escape(rng)}</div>"
                 f"{warn}<div class='note'>{html.escape(note)}</div></div>", unsafe_allow_html=True)
