@@ -416,6 +416,11 @@ class Countdown:
     ``state``: ``estimating`` (the 10 min forecast window is not complete yet), ``active``
     (``safe_until`` known) or ``no_estimate`` (the forecast could not be made; ``message`` says why).
     ``basis``: ``food`` (virtual product probe reaches 8 degC) or ``air`` (fallback).
+
+    ``safe_until`` is the headline: the LOWER end of the validated range (forecast - margin_lo)
+    when the record has one, else the point forecast. ``expected_until`` is the point forecast.
+    ``lo_until`` / ``hi_until`` are the range (None when not validated). ``ambient_probe`` is
+    False when the recording has no outside temperature (the forecast then assumes 25 degC).
     """
 
     state: str
@@ -428,14 +433,28 @@ class Countdown:
     minutes_left: float | None = None
     basis: str = "food"
     message: str = ""
+    expected_until: pd.Timestamp | None = None
+    ambient_probe: bool = True
+
+
+#: Shown when no power_cut record exists after the forecast window (team wording pending).
+NO_ESTIMATE = "The safe time cannot be estimated yet. Keep the door closed."
+
+
+def has_ambient(df: pd.DataFrame) -> bool:
+    """True when the last row has an outside temperature (4th probe)."""
+    return "T_out" in df and not df.empty and bool(pd.notna(df["T_out"].iloc[-1]))
 
 
 def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
-              window_min: float = SafeTimeConfig().window_min) -> Countdown | None:
+              window_min: float = SafeTimeConfig().window_min,
+              missing_message: str = NO_ESTIMATE) -> Countdown | None:
     """Countdown of the cut in progress at the last row of ``df``; None when the mains are on.
 
     The safe time is that of the ``power_cut`` alert (or ``safe_time_low``) of this cut, i.e. the
     record whose ``cut_start`` is the first row without mains; ``safe_time_*`` count from it.
+    The first matching record of ``alerts`` wins (pass received records first, see
+    :func:`merge_alerts`). ``missing_message`` is used when the window is over and no record exists.
     """
     if df.empty or int(df["mains_ok"].iloc[-1]) != 0:
         return None
@@ -443,6 +462,7 @@ def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
     a = _run_start(df["mains_ok"].to_numpy() < 1)
     start, now = ts.iloc[a], ts.iloc[-1]
     ready = start + pd.Timedelta(minutes=window_min)
+    probe = has_ambient(df)
     if pd.api.types.is_numeric_dtype(df["timestamp"]):
         key = f"{float(df['timestamp'].iloc[a]):.0f}"
     else:
@@ -451,22 +471,27 @@ def countdown(df: pd.DataFrame, alerts: Iterable[Alert],
     mine.sort(key=lambda x: x.type != "power_cut")
     if not mine:
         if now < ready:
-            return Countdown("estimating", start, now, ready)
-        return Countdown("no_estimate", start, now, ready,
-                         message="The safe time cannot be estimated yet. Keep the door closed.")
+            return Countdown("estimating", start, now, ready, ambient_probe=probe)
+        return Countdown("no_estimate", start, now, ready, message=missing_message, ambient_probe=probe)
     al = mine[0]
     if al.safe_time_min is None:
-        return Countdown("no_estimate", start, now, ready, message=al.message)
-    until = start + pd.Timedelta(minutes=al.safe_time_min)
-    lo = None if al.safe_time_lo_min is None else start + pd.Timedelta(minutes=al.safe_time_lo_min)
-    hi = None if al.safe_time_hi_min is None else start + pd.Timedelta(minutes=al.safe_time_hi_min)
+        return Countdown("no_estimate", start, now, ready, message=al.message, ambient_probe=probe)
+    expected = start + pd.Timedelta(minutes=al.safe_time_min)
     air_only = al.air_safe_time_min is not None and al.air_safe_time_min == al.safe_time_min
-    return Countdown("active", start, now, ready, until, lo, hi,
-                     (until - now).total_seconds() / 60.0, "air" if air_only else "food", al.message)
+    lo = hi = None
+    if not air_only and al.safe_time_lo_min is not None and al.safe_time_hi_min is not None:
+        lo = start + pd.Timedelta(minutes=al.safe_time_lo_min)
+        hi = start + pd.Timedelta(minutes=al.safe_time_hi_min)
+    until = lo if lo is not None else expected
+    return Countdown("active", start, now, ready, until, lo, hi, (until - now).total_seconds() / 60.0,
+                     "air" if air_only else "food", al.message, expected, probe)
 
 
-def describe_countdown(cd: Countdown) -> str:
-    """One-paragraph text of a countdown (Telegram /status and the screen reader text)."""
+def describe_countdown(cd: Countdown, band_label: str | None = None) -> str:
+    """One-paragraph text of a countdown (Telegram /status and the screen reader text).
+
+    ``band_label``: how the range was validated (``Band.label()``), added after the range.
+    """
     since = f"Power cut since {fmt_clock(cd.cut_start)}."
     if cd.state == "estimating":
         return f"{since} Estimating the safe time (ready at {fmt_clock(cd.ready_at)}). Keep the door closed."
@@ -474,8 +499,11 @@ def describe_countdown(cd: Countdown) -> str:
         return f"{since} {cd.message}"
     what = "Food" if cd.basis == "food" else "Room air"
     text = f"{since} {what} safe until {fmt_clock(cd.safe_until)}"
-    if cd.lo_until is not None and cd.hi_until is not None:
-        text += f" (between {fmt_clock(cd.lo_until)} and {fmt_clock(cd.hi_until)})"
+    if cd.lo_until is not None and cd.expected_until is not None:
+        text += f" (expected {fmt_clock(cd.expected_until)}"
+        text += f"; {band_label})" if band_label else ")"
+    elif band_label:
+        text += f" ({band_label})"
     left = cd.minutes_left or 0.0
     text += f", {fmt_duration(left)} left." if left > 0 else ", safe time is over."
     return text + " Keep the door closed."
@@ -550,6 +578,30 @@ def alert_rows(alerts: Iterable[Alert]) -> list[dict]:
         out.append({"Day": day, "Time": clock, "Severity": a.severity,
                     "Type": TYPE_LABELS.get(a.type, a.type), "Message": a.message, "What to do": a.action})
     return out
+
+
+def merge_alerts(computed: Iterable[Alert], received: Iterable[Alert]) -> list[Alert]:
+    """One record per id, sorted by time; a RECEIVED record (alert engine) replaces a computed one.
+
+    Received records come first among equal times, so :func:`countdown` and the feed pick the
+    engine's record when both exist.
+    """
+    by_id: dict[str, Alert] = {}
+    for a in received:
+        by_id[a.id] = a
+    for a in computed:
+        by_id.setdefault(a.id, a)
+    rec_ids = {a.id for a in received}
+    return sorted(by_id.values(), key=lambda a: (alert_seconds(a), a.id not in rec_ids))
+
+
+def replace_by_id(sent: list[Alert], records: Iterable[Alert]) -> list[Alert]:
+    """``sent`` with every record whose id is in ``records`` replaced by that record (in place)."""
+    by_id = {a.id: a for a in records}
+    for i, a in enumerate(sent):
+        if a.id in by_id:
+            sent[i] = by_id[a.id]
+    return sent
 
 
 def event_rows(df: pd.DataFrame, events: Iterable[Mapping] = (), limit: int = 10) -> list[dict]:

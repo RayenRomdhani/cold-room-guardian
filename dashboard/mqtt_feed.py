@@ -31,6 +31,9 @@ DEFAULT_PREFIX = "coldroom/7ara"
 BACKOFF_MIN_S = 1
 BACKOFF_MAX_S = 30
 KEEPALIVE_S = 60
+# Choice: the broker counts as unreachable after 10 s without a connection (the screen then
+# suggests switching to Replay).
+UNREACHABLE_S = 10.0
 
 
 @dataclass(frozen=True)
@@ -67,20 +70,25 @@ class MqttFeed:
     """
 
     def __init__(self, settings: BrokerSettings, topics: Sequence[str],
-                 on_message: Callable[[str, bytes], object], role: str = "dash") -> None:
-        """``role`` only tags the random client id (several clients can run at once)."""
+                 on_message: Callable[[str, bytes], object], role: str = "dash",
+                 client=None, clock: Callable[[], float] = time.monotonic) -> None:
+        """``role`` only tags the random client id (several clients can run at once);
+        ``client`` (a paho client) and ``clock`` are injectable for tests."""
         self.settings, self.topics, self._handler = settings, list(topics), on_message
-        self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
-                                  client_id=f"crg-{role}-{uuid.uuid4().hex[:8]}")
+        self._clock = clock
+        self.client = client if client is not None else mqtt.Client(
+            mqtt.CallbackAPIVersion.VERSION2, client_id=f"crg-{role}-{uuid.uuid4().hex[:8]}")
         if settings.user:
             self.client.username_pw_set(settings.user, settings.password or None)
         self.client.reconnect_delay_set(min_delay=BACKOFF_MIN_S, max_delay=BACKOFF_MAX_S)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
         self.client.on_message = self._on_message
+        self.client.on_connect_fail = self._on_connect_fail
         self._connected = threading.Event()
         self.started_at: float | None = None
         self.last_error: str | None = None
+        self._down_since: float | None = None     # no connection since this instant
 
     # ---------- paho callbacks (network thread) ----------
     def _on_connect(self, client, userdata, flags, reason_code, properties) -> None:
@@ -89,12 +97,18 @@ class MqttFeed:
             LOG.warning("MQTT broker refused the connection: %s", reason_code)
             return
         self._connected.set()
-        self.last_error = None
+        self.last_error, self._down_since = None, None
         client.subscribe([(t, 0) for t in self.topics])
         LOG.info("MQTT connected to %s:%d, subscribed to %s", self.settings.host,
                  self.settings.port, ", ".join(self.topics))
 
+    def _on_connect_fail(self, client, userdata) -> None:
+        self.last_error = "connection failed"
+        LOG.warning("MQTT connection to %s:%d failed; retrying", self.settings.host, self.settings.port)
+
     def _on_disconnect(self, client, userdata, flags, reason_code, properties) -> None:
+        if self._connected.is_set():
+            self._down_since = self._clock()
         self._connected.clear()
         LOG.warning("MQTT disconnected (%s); reconnecting", reason_code)
 
@@ -107,7 +121,7 @@ class MqttFeed:
     # ---------- caller side ----------
     def start(self) -> "MqttFeed":
         """Open the connection in the background (returns at once)."""
-        self.started_at = time.monotonic()
+        self.started_at = self._down_since = self._clock()
         try:
             self.client.connect_async(self.settings.host, self.settings.port, keepalive=KEEPALIVE_S)
         except (OSError, ValueError) as exc:
@@ -120,6 +134,12 @@ class MqttFeed:
     def connected(self) -> bool:
         """True while the broker session is up."""
         return self._connected.is_set()
+
+    def unreachable(self, after_s: float = UNREACHABLE_S) -> bool:
+        """True when there has been no connection for ``after_s`` seconds (since start or the last drop)."""
+        if self.connected or self._down_since is None:
+            return False
+        return self._clock() - self._down_since >= after_s
 
     def wait_connected(self, timeout_s: float) -> bool:
         """Wait up to ``timeout_s`` for the connection."""

@@ -105,8 +105,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOG.warning("not connected: alert kept for the next attempt")
         return False
 
-    engine = AlertEngine(publish, args.prefix,
-                         Analyzer(args.pcm, args.room, maintenance=not args.no_maintenance))
+    analyzer = Analyzer(args.pcm, args.room, maintenance=not args.no_maintenance)
+    LOG.info("food safe-time range for %g kg: %s; tau: %s", args.pcm, analyzer.band.label(),
+             "learned before each cut" if analyzer.tau_info is None else "commissioning (no-PCM history)")
+    engine = AlertEngine(publish, args.prefix, analyzer)
     feed = MqttFeed(settings, [topics["data"], topics["sensors"]], engine.on_message, role="engine")
     holder["feed"] = feed
     feed.start()
@@ -114,7 +116,10 @@ def main(argv: Sequence[str] | None = None) -> int:
              args.pcm, " (dry run)" if args.dry_run else "")
     try:
         while True:
-            engine.step()
+            try:
+                engine.step()
+            except Exception:     # noqa: BLE001 - keep publishing on stage whatever happens
+                LOG.exception("error in the alert engine step")
             time.sleep(args.interval)
     except KeyboardInterrupt:
         LOG.info("stopped by user")

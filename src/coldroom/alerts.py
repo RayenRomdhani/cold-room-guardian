@@ -176,11 +176,15 @@ def _num(x: float | None, nd: int) -> float | None:
 
 # =============== forecasters ===============
 def cut_forecast(df: pd.DataFrame, t_cut_s: float, m_ice: float,
-                 cfg: SafeTimeConfig | None = None) -> dict:
-    """:func:`coldroom.safetime.forecast` (air) for a cut at ``t_cut_s``, tau learned before the cut.
+                 cfg: SafeTimeConfig | None = None, tau_info: Mapping | None = None) -> dict:
+    """:func:`coldroom.safetime.forecast` (air) for a cut at ``t_cut_s``.
 
-    tau comes from the OFF cycles of ``df`` before the cut (:func:`safetime.estimate_tau`, past
-    cuts not used). Never raises: unusable data give ``status = insufficient_data``, no tau gives
+    tau: ``tau_info`` when given (e.g. a commissioning tau learned once on a no-PCM history).
+    Otherwise, only for a room without ice (``m_ice == 0``), tau is learned from the OFF cycles of
+    ``df`` before the cut (:func:`safetime.estimate_tau`, past cuts not used). With ice and no
+    ``tau_info`` there is no tau (``status = no_tau``): :func:`safetime.estimate_tau` assumes a
+    room without PCM, so learning it on a room with ice would count the ice twice.
+    Never raises: unusable data give ``status = insufficient_data``, no tau gives
     ``status = no_tau``, with NaN estimates.
     """
     cfg = cfg or SafeTimeConfig()
@@ -188,18 +192,21 @@ def cut_forecast(df: pd.DataFrame, t_cut_s: float, m_ice: float,
         norm = st.load(df, cfg)
     except ValueError:
         return {"status": "insufficient_data", "Mc_min": np.nan}
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            tau = st.estimate_tau(norm, cfg, h_stop=t_cut_s, allow_cut=False)
-        except ValueError:
-            tau = None
+    tau = tau_info
+    if tau is None and m_ice == 0:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                tau = st.estimate_tau(norm, cfg, h_stop=t_cut_s, allow_cut=False)
+            except ValueError:
+                tau = None
     return st.forecast(norm, t_cut_s, m_ice, tau, cfg)
 
 
-def air_forecaster(m_ice: float = ALERTS.m_ice_kg, cfg: SafeTimeConfig | None = None) -> Forecaster:
-    """Default forecaster: the air safe time of :func:`cut_forecast`."""
-    return lambda df, t_cut_s: cut_forecast(df, t_cut_s, m_ice, cfg)
+def air_forecaster(m_ice: float = ALERTS.m_ice_kg, cfg: SafeTimeConfig | None = None,
+                   tau_info: Mapping | None = None) -> Forecaster:
+    """Default forecaster: the air safe time of :func:`cut_forecast` (``tau_info`` injected if given)."""
+    return lambda df, t_cut_s: cut_forecast(df, t_cut_s, m_ice, cfg, tau_info)
 
 
 def with_product(product: Forecaster, air: Forecaster | None = None) -> Forecaster:

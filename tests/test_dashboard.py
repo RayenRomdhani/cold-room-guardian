@@ -22,6 +22,9 @@ ALERT_SCHEMA = json.loads((ROOT / "docs" / "schemas" / "alert.json").read_text(e
 EXAMPLES = ROOT / "docs" / "examples"
 PREFIX = "test/crg"
 FAKE_TOKEN = "123456:TEST-not-a-real-token"
+#: Band like the headline no-PCM row of results/table_safetime.csv (fixed here: tests must not
+#: depend on a run_all output that is being regenerated).
+BAND0 = analysis.Band(0.0, {8.0: (2.3, 0.0)}, 15, 16, "test")
 
 
 # =============== fixtures ===============
@@ -178,19 +181,34 @@ def test_product_forecaster_never_raises_without_history(cut_df: pd.DataFrame, c
 
 
 def test_analyzer_gives_food_safe_time_with_band(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
-    """power_cut alert from alerts_for + with_product: food safe time, a band around it, air apart."""
-    an = analysis.Analyzer(m_ice=0.0, maintenance=False)
+    """power_cut alert from alerts_for + with_product: food safe time, the EMPIRICAL band, air apart."""
+    an = analysis.Analyzer(m_ice=0.0, maintenance=False, band=BAND0)
     got = an.alerts(cut_df[cut_df.timestamp <= cut_start + pd.Timedelta(minutes=15)])
     cut = next(a for a in got if a.type == "power_cut")
     jsonschema.validate(cut.to_dict(), ALERT_SCHEMA)
-    assert cut.safe_time_lo_min <= cut.safe_time_min <= cut.safe_time_hi_min
+    lo, hi = BAND0.margins[8.0]
+    assert cut.safe_time_lo_min == pytest.approx(cut.safe_time_min - lo, abs=0.11)
+    assert cut.safe_time_hi_min == pytest.approx(cut.safe_time_min + hi, abs=0.11)
     assert cut.air_safe_time_min is not None and cut.safe_time_min != cut.air_safe_time_min
     assert an.error is None
 
 
+def test_no_margins_means_no_band(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
+    """Without validated margins: no band at all (never the parameter band); band flag 'none' (M3)."""
+    an = analysis.Analyzer(m_ice=0.0, maintenance=False, band=analysis.Band(0.0))
+    got = an.alerts(cut_df[cut_df.timestamp <= cut_start + pd.Timedelta(minutes=15)])
+    cut = next(a for a in got if a.type == "power_cut")
+    assert cut.safe_time_min is not None and cut.safe_time_lo_min is None and cut.safe_time_hi_min is None
+    live = cut_df[cut_df.timestamp <= cut_start + pd.Timedelta(minutes=10)]
+    t_cut = (cut_start - live.timestamp.iloc[0]).total_seconds()
+    assert analysis.product_forecaster(0.0)(live, t_cut)["band"] == "none"
+    with_m = analysis.product_forecaster(0.0, margins=BAND0.margins)(live, t_cut)
+    assert with_m["band"] == "empirical"
+
+
 def test_countdown_estimating_then_active(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
-    """Before the 10 min window: estimating; after it: safe until cut_start + safe time."""
-    an = analysis.Analyzer(m_ice=0.0, maintenance=False)
+    """Before the window: estimating; after it: safe until the LOWER end, the forecast as 'expected'."""
+    an = analysis.Analyzer(m_ice=0.0, maintenance=False, band=BAND0)
     early = cut_df[cut_df.timestamp <= cut_start + pd.Timedelta(minutes=5)]
     cd = state.countdown(early, an.alerts(early))
     assert cd.state == "estimating" and cd.cut_start == cut_start
@@ -199,11 +217,16 @@ def test_countdown_estimating_then_active(cut_df: pd.DataFrame, cut_start: pd.Ti
     al = an.alerts(late)
     cd = state.countdown(late, al)
     pc = next(a for a in al if a.type == "power_cut")
-    assert cd.state == "active" and cd.basis == "food"
-    assert cd.safe_until == cut_start + pd.Timedelta(minutes=pc.safe_time_min)
-    assert cd.lo_until <= cd.safe_until <= cd.hi_until
-    assert cd.minutes_left == pytest.approx(pc.safe_time_min - 20.0, abs=0.2)
+    assert cd.state == "active" and cd.basis == "food" and cd.ambient_probe
+    assert cd.safe_until == cut_start + pd.Timedelta(minutes=pc.safe_time_lo_min) == cd.lo_until
+    assert cd.expected_until == cut_start + pd.Timedelta(minutes=pc.safe_time_min)
+    assert cd.lo_until < cd.expected_until <= cd.hi_until
+    assert cd.minutes_left == pytest.approx(pc.safe_time_lo_min - 20.0, abs=0.2)
+    text = state.describe_countdown(cd, BAND0.label())
+    assert "expected" in text and "covered 15/16 test cuts" in text
     assert state.countdown(cut_df, an.alerts(cut_df)) is None          # power is back
+    no_probe = late.drop(columns=["T_out"])
+    assert not state.countdown(no_probe, an.alerts(no_probe)).ambient_probe
 
 
 def test_banner_levels(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
@@ -377,4 +400,214 @@ def test_app_runs_in_replay_mode() -> None:
     at.run()
     assert not at.exception, at.exception
     text = " ".join(m.value for m in at.markdown)
-    assert "Cold-Room Guardian" in text and "safe until" in text.lower()
+    assert "Cold-Room Guardian" in text and "safe until" in text.lower() and "expected" in text
+    label = analysis.load_margins(0.0).label()
+    assert label in text
+
+
+# =============== fix round 1 ===============
+SAFETIME_COLUMNS = ["role", "twin", "ambient", "case", "target", "limit_C", "n_valid", "n_total",
+                    "MAE_min", "emp_band_coverage", "margin_lo_min", "margin_hi_min"]
+
+
+def _write_table(folder: Path) -> None:
+    """Minimal results/table_safetime.csv: headline rows plus rows that must be ignored."""
+    rows = [
+        ["headline", "v2", "probe", "no_pcm", "product", 8, 16, 16, 1.6, 0.9375, 2.3, 0.0],
+        ["headline", "v2", "probe", "pcm_3kg", "product", 8, 16, 16, 3.4, 0.9375, 5.86, 0.0],
+        ["legacy air estimate Mc (comparison)", "v2", "probe", "no_pcm", "air", 8, 16, 16, 6.3, None, None, None],
+        ["sensitivity: no ambient probe, T_out = 25 C assumed", "v2", "fallback 25 C", "no_pcm",
+         "product", 8, 16, 16, 29.8, 0.0, 9.9, 9.9],
+        ["sensitivity: no ambient probe, T_out = 25 C assumed", "v2", "fallback 25 C", "pcm_6kg",
+         "product", 8, 16, 16, 51.0, 0.0, 9.9, 9.9],
+    ]
+    pd.DataFrame(rows, columns=SAFETIME_COLUMNS).to_csv(folder / "table_safetime.csv", index=False)
+
+
+def test_load_margins_from_table(tmp_path: Path) -> None:
+    """Headline probe/product rows only; coverage = share x n; other loads or no file: not validated."""
+    _write_table(tmp_path)
+    band = analysis.load_margins(0.0, tmp_path)
+    assert band.margins == {8.0: (2.3, 0.0)} and (band.covered, band.n) == (15, 16)
+    assert band.label() == "covered 15/16 test cuts" and band.source == "table_safetime.csv"
+    assert analysis.load_margins(3.0, tmp_path).margins[8.0] == (5.86, 0.0)
+    two = analysis.load_margins(2.0, tmp_path)
+    assert not two.validated and two.label() == "range not validated for 2 kg"
+    assert not analysis.load_margins(6.0, tmp_path).validated           # no headline row
+    assert not analysis.load_margins(0.0, tmp_path / "missing").validated
+    analysis.fallback_mae_range.cache_clear()
+    assert analysis.fallback_mae_range(tmp_path) == (29.8, 51.0)
+
+
+def test_load_margins_prefers_json(tmp_path: Path) -> None:
+    """results/safetime_margins.json wins over the table when both exist."""
+    _write_table(tmp_path)
+    (tmp_path / "safetime_margins.json").write_text(json.dumps({"no_pcm": {"8": {
+        "margin_lo_min": 4.0, "margin_hi_min": 1.0, "coverage": 0.875, "n": 16}, "4": {
+        "margin_lo_min": 0.5, "margin_hi_min": 0.2, "coverage": 0.9, "n": 16}}}), encoding="utf-8")
+    band = analysis.load_margins(0.0, tmp_path)
+    assert band.source == "safetime_margins.json"
+    assert band.margins == {8.0: (4.0, 1.0), 4.0: (0.5, 0.2)} and band.label() == "covered 14/16 test cuts"
+    assert analysis.load_margins(3.0, tmp_path).source == "table_safetime.csv"   # not in the json
+
+
+def test_real_results_margins_when_present() -> None:
+    """The run_all table, when generated, gives a validated band for 0, 3 and 6 kg."""
+    if not (ROOT / "results" / "table_safetime.csv").exists():
+        pytest.skip("results/table_safetime.csv not generated")
+    for kg in (0.0, 3.0, 6.0):
+        band = analysis.load_margins(kg)
+        assert band.validated and band.n, kg
+
+
+def test_air_tau_is_injected_with_ice(cut_df: pd.DataFrame, cut_start: pd.Timestamp) -> None:
+    """C2: with ice and no injected tau the air forecast has no tau (it would count the ice twice)."""
+    live = cut_df[cut_df.timestamp <= cut_start + pd.Timedelta(minutes=10)]
+    t_cut = (cut_start - live.timestamp.iloc[0]).total_seconds()
+    assert calerts.cut_forecast(live, t_cut, 3.0)["status"] == "no_tau"
+    assert calerts.cut_forecast(live, t_cut, 0.0)["status"] == "ok"        # old behaviour without ice
+    tau = {"tau": 11000.0, "se": 60.0}
+    got = calerts.air_forecaster(3.0, tau_info=tau)(live, t_cut)
+    assert got["status"] == "ok" and got["Mc_min"] > 0
+
+
+def test_ice_packs_use_the_commissioning_tau() -> None:
+    """3 kg with only 1 h of history (too short to learn tau): the commissioning tau gives a food time."""
+    df = twin_v2.simulate("power_cut", pcm_kg=3.0, onset_h=1.0, cut_h=1.0, hours=2.5, seed=1)
+    start = df.timestamp[df.mains_ok.diff() == -1].iloc[0]
+    an = analysis.Analyzer(m_ice=3.0, maintenance=False, band=analysis.Band(3.0))
+    assert an.tau_info is not None and an.tau_info["source"] == "cycles"
+    cut = next(a for a in an.alerts(df[df.timestamp <= start + pd.Timedelta(minutes=15)])
+               if a.type == "power_cut")
+    assert cut.safe_time_min is not None and cut.air_safe_time_min is not None
+
+
+def test_detector_keeps_the_first_event_per_rule() -> None:
+    """M1: one maintenance hint per rule per recording."""
+    csv = ROOT / "data" / "generated" / "refrigerant_leak.csv"
+    if not csv.exists():
+        pytest.skip("data/generated not generated")
+    ev = analysis.Detector().events(pd.read_csv(csv, parse_dates=["timestamp"]))
+    rules = [r for r, _ in ev]
+    assert rules and len(rules) == len(set(rules))
+
+
+def _alert(kind: str, time: str, message: str, cut_start: str | None = None) -> calerts.Alert:
+    base = json.loads((EXAMPLES / "alert_power_cut.json").read_text(encoding="utf-8"))
+    base.update(type=kind, time=time, id=f"room-1-{kind}-{time}", message=message, cut_start=cut_start)
+    return state.alert_from_payload(base)
+
+
+def test_received_record_replaces_the_computed_one() -> None:
+    """I1: same id -> the engine's record wins in the merged list, the sent list and the countdown."""
+    mine = _alert("power_cut", "2026-11-26T12:10:30", "computed", "2026-11-26T12:00:30")
+    theirs = _alert("power_cut", "2026-11-26T12:10:30", "received", "2026-11-26T12:00:30")
+    other = _alert("door_alarm", "2026-11-26T11:00:00", "door")
+    merged = state.merge_alerts([other, mine], [theirs])
+    assert [a.message for a in merged] == ["door", "received"]
+    sent = [other, mine]
+    state.replace_by_id(sent, [theirs])
+    assert [a.message for a in sent] == ["door", "received"]
+    rows = [data_payload((pd.Timestamp("2026-11-26T12:00:00") + pd.Timedelta(seconds=10 * i))
+                         .strftime("%Y-%m-%dT%H:%M:%S"), mains=0 if i >= 3 else 1) for i in range(70)]
+    df = state.to_frame([state.row_from_payload("data", r) for r in rows])
+    assert state.countdown(df, merged).message == "received"
+
+
+class FakePaho:
+    """paho client stand-in: records calls, never touches the network."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def __getattr__(self, name: str):
+        if name.startswith("on_"):
+            raise AttributeError(name)
+        return lambda *a, **k: self.calls.append(name)
+
+
+class _RC:
+    is_failure = False
+
+
+def test_unreachable_broker_is_reported_after_10_s() -> None:
+    """I2: no connection for 10 s -> unreachable (red line on screen); a connection clears it."""
+    from dashboard.mqtt_feed import BrokerSettings, MqttFeed
+    now = [100.0]
+    client = FakePaho()
+    feed = MqttFeed(BrokerSettings("broker.invalid"), ["t"], lambda t, p: None, client=client,
+                    clock=lambda: now[0]).start()
+    assert "connect_async" in client.calls and "loop_start" in client.calls
+    now[0] += 5.0
+    client.on_connect_fail(client, None)
+    assert feed.last_error == "connection failed" and not feed.unreachable()
+    now[0] += 5.0
+    assert feed.unreachable()
+    client.on_connect(client, None, None, _RC(), None)
+    assert feed.connected and not feed.unreachable() and "subscribe" in client.calls
+    client.on_disconnect(client, None, None, "lost", None)
+    now[0] += 9.0
+    assert not feed.unreachable()
+    now[0] += 1.0
+    assert feed.unreachable()
+
+
+def test_tracebacks_are_redacted(caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]) -> None:
+    """I3: an exception whose URL holds the token is logged (and printed by the hooks) redacted."""
+    log = logging.getLogger("test_redact")
+    flt = telegram_bot.RedactFilter(FAKE_TOKEN)
+    caplog.handler.addFilter(flt)
+    try:
+        with caplog.at_level(logging.INFO):
+            try:
+                raise requests.ConnectionError(f"Max retries exceeded with url: /bot{FAKE_TOKEN}/getUpdates")
+            except requests.ConnectionError:
+                log.exception("poll failed")
+    finally:
+        caplog.handler.removeFilter(flt)
+    assert FAKE_TOKEN not in caplog.text and "<TOKEN>" in caplog.text and "ConnectionError" in caplog.text
+    import sys
+    old = sys.excepthook, threading.excepthook
+    try:
+        telegram_bot.install_excepthooks(FAKE_TOKEN)
+        try:
+            raise RuntimeError(f"https://api.telegram.org/bot{FAKE_TOKEN}/sendMessage")
+        except RuntimeError as exc:
+            sys.excepthook(type(exc), exc, exc.__traceback__)
+        th = threading.Thread(target=lambda: (_ for _ in ()).throw(ValueError(f"x {FAKE_TOKEN}")))
+        th.start()
+        th.join()
+    finally:
+        sys.excepthook, threading.excepthook = old
+    err = capsys.readouterr().err
+    assert FAKE_TOKEN not in err and err.count("<TOKEN>") == 2
+
+
+def test_poll_thread_survives_unexpected_errors() -> None:
+    """I3: an exception inside getUpdates does not end poll_forever."""
+    class Boom(FakeSession):
+        def get(self, url, params=None, timeout=None):
+            self.calls.append(("get", url, params or {}))
+            raise KeyError("unexpected")
+
+    session = Boom()
+    tg = telegram_bot.Telegram(FAKE_TOKEN, "42", session=session)
+    tg.get_updates = lambda offset: (_ for _ in ()).throw(RuntimeError("boom"))
+    bot = telegram_bot.Bot(tg)
+    stop = threading.Event()
+    th = threading.Thread(target=bot.poll_forever, args=(stop,), daemon=True)
+    th.start()
+    time_limit = threading.Event()
+    time_limit.wait(1.5)
+    assert th.is_alive()
+    stop.set()
+    th.join(5)
+    assert not th.is_alive()
+    assert telegram_bot.Telegram(FAKE_TOKEN, "42", session=Boom()).get_updates(None) is None
+
+
+def test_power_cut_message_gives_the_lower_end_and_coverage() -> None:
+    """C1 in Telegram: 'plan for' the lower end, with the measured coverage."""
+    a = state.alert_from_payload(json.loads((EXAMPLES / "alert_power_cut.json").read_text(encoding="utf-8")))
+    text = telegram_bot.format_alert(a, BAND0)
+    assert "plan for 14:20" in text and "covered 15/16 test cuts" in text and a.message in text

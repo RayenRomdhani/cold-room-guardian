@@ -28,43 +28,68 @@ engine is not running. Duplicates are removed by id and by the de-duplication ru
 
 All commands are run from the project root, in the project's virtual environment
 (`.venv\Scripts\activate` on Windows). Copy `.env.example` to `.env` first. The MQTT broker and
-topic prefix are read from `.env` (default `broker.hivemq.com`, `coldroom/7ara`).
+topic prefix are read from `.env` by all four programs (publisher, engine, bot, dashboard).
+
+**Use a private topic prefix.** The demo broker is public: anyone who knows the prefix can read
+the data and publish fake alerts on it. Generate a random prefix once:
+
+```
+python -c "import secrets; print('coldroom/7ara-' + secrets.token_hex(4))"
+```
+
+and put the printed value after `MQTT_PREFIX=` in `.env` (e.g. `MQTT_PREFIX=coldroom/7ara-3f9c1a2b`).
+If the Wokwi ESP32 is used, set the same value in `#define MQTT_PREFIX` of your Wokwi copy of
+the sketch.
 
 ```
 streamlit run dashboard/app.py                                      # dashboard (opens the browser)
-python dashboard/alert_engine.py --pcm 0                            # alerts -> guardian/alerts
-python dashboard/telegram_bot.py                                    # alerts -> Telegram, /status
+python dashboard/alert_engine.py --pcm 0 --no-maintenance           # alerts -> guardian/alerts
+python dashboard/telegram_bot.py --pcm 0                            # alerts -> Telegram, /status
 python scripts/twin_publisher.py --scenario power_cut --pcm 0 --onset-h 2.5 --cut-h 1 --hours 6 --speed 60
 ```
+
+`--pcm` is the kg of ice packs in the room. Give the same value to the engine, the bot and the
+dashboard sidebar.
 
 - With no `TELEGRAM_TOKEN` in `.env` (or with `--dry-run`), the bot only prints the messages it
   would send. The token is never printed.
 - `telegram_bot.py --source data` computes the alerts itself instead of reading the engine's.
-  Use this only when the engine is not running.
+  Use this only when the engine is not running. The dashboard has the same switch in its
+  sidebar ("Alerts: from the alert engine" by default, or "computed here").
+- `http://localhost:8501/?source=replay` opens the dashboard directly in Replay.
 - In the dashboard sidebar, **Replay** plays a CSV file from `data/generated/` or `data/samples/`,
   or a fresh digital-twin run, at a speed you choose (`x60` = one simulated minute per second).
   "Ice packs (PCM), kg" must match the room: the files `pcm_3kg` and `pcm_6kg` set it themselves.
 - The HACCP daily log at the bottom of the page has a **Download** button (CSV).
 - Tests: `python -m pytest tests/test_dashboard.py`.
 
-**Why `--onset-h 2.5`.** The safe-time forecast learns how fast the room warms from the compressor
-OFF cycles *before* the cut (at least 3 of them). With no ice packs the twin needs about 2 h of
-history for that; 2.5 h leaves a margin. With 3 kg of ice packs use `--onset-h 3`. With 6 kg, the
-twin's OFF cycles were too few to learn from even after 3 h. In that case the alert says "Safe
-time cannot be estimated yet", so do not use `--pcm 6` live. The 6 kg case works in REPLAY
-(`pcm_6kg.csv`, 12 h of history). The clock shown is the simulated clock: a twin run starts at
-00:00, so the cut appears at 02:30.
+**Why `--onset-h 2.5` with no ice packs.** Without ice the forecast learns how fast the room warms
+from the compressor OFF cycles *before* the cut (at least 3 of them): the twin needs about 2 h of
+history, 2.5 h leaves a margin. With ice packs that history cannot be used (it would count the ice
+twice), so the engine uses a commissioning value learned once on a no-ice history; then even 1 h
+of history gives an estimate (`--pcm 3` and `--pcm 6` were run live with `--onset-h 1`). But the
+tested range ("covered 15/16 test cuts") was measured on cuts after 12 h of normal running. On
+short twin runs with ice packs, the lower end was later than the twin's true food time in some
+runs (6 kg, 1 h of history: lower end 305 min vs true 294 min). **For the pitch use `--pcm 0`;**
+show the ice-pack cases in Replay (`pcm_3kg.csv`, `pcm_6kg.csv`, 12 h of history), or start the
+publisher with `--onset-h 12` at least 12 minutes before the cut is needed. The clock shown is the
+simulated clock: a twin run starts at 00:00, so the cut appears at 02:30.
 
 ## 2. Live demo script (7-minute pitch)
 
 **Before going on stage** (10 minutes before):
 
 1. Laptop on the projector, phone with Telegram mirrored or held up to the camera, internet on.
-2. Terminal 1: `streamlit run dashboard/app.py`. The first page load takes about 15 s. Leave the
-   browser on the page, sidebar **Live (MQTT)**, ice packs **0**, and press F11 for full screen.
-3. Terminal 2: `python dashboard/alert_engine.py --pcm 0`
-4. Terminal 3: `python dashboard/telegram_bot.py`, then send `/status` from the phone. The bot
-   replies "no reading received yet", which proves it works.
+   `.env` holds the private `MQTT_PREFIX` (section 1) and the Telegram token and chat id.
+2. Terminal 1: `streamlit run dashboard/app.py`. Open the page now: the first load of a fresh
+   server took 3.9 s to the full page in Replay (1.2 s once warm), measured in a browser on the
+   development laptop, and up to about 15 s in Live on a first start. Leave the browser on the
+   page, sidebar **Live (MQTT)**, ice packs **0**, Alerts **from the alert engine**, and press F11.
+   If the broker cannot be reached, a red line appears after 10 s: "Broker ... not reachable:
+   switch to Replay (sidebar)".
+3. Terminal 2: `python dashboard/alert_engine.py --pcm 0 --no-maintenance`
+4. Terminal 3: `python dashboard/telegram_bot.py --pcm 0`, then send `/status` from the phone. The
+   bot replies "no reading received yet", which proves it works.
 5. Optional: start the Wokwi ESP32 simulation in TWIN mode. The dashboard subtitle then shows
    "source: ESP32" instead of "digital twin (no ESP32)".
 6. In the sidebar, press **Clear live data** so the page starts empty.
@@ -78,7 +103,7 @@ history the forecast learns from.
 |---|---|---|---|
 | 0:00 | Terminal 4 | `python scripts/twin_publisher.py --scenario power_cut --pcm 0 --onset-h 2.5 --cut-h 1 --hours 6 --speed 60` | Green banner **Normal**, temperatures moving, the compressor turning ON/OFF on the chart while the speaker introduces the problem |
 | ~2:30 | nothing to click | the twin cuts the mains (simulated 02:30) | Banner turns red: **Fault: Power cut, since 02:30**. Mains tile shows **CUT**, a shaded band appears on the chart, and the countdown box says "Estimating the safe time..." |
-| ~2:40 | phone | wait | Countdown: **Food safe until HH:MM**, "x h y min left", with the likely range. **Telegram** buzzes: "Power cut detected at 02:30. Estimated safe time: ... Keep the door closed." |
+| ~2:40 | phone | wait | Countdown: **Food safe until HH:MM** (the lower end of the tested range), "x h y min left · expected HH:MM", "Range HH:MM to HH:MM (covered 15/16 test cuts)". **Telegram** buzzes: "Power cut detected at 02:30. Estimated safe time: ... Keep the door closed." plus "To be safe, plan for HH:MM (lower end of the tested range; covered 15/16 test cuts)." |
 | ~3:00 | phone | send `/status` | Bot replies: room air, estimated food temperature, outside temperature, "Food safe until ..." |
 | ~3:00-3:30 | speaker | point at the chart | Room air (blue) climbs past the 8 °C line while the estimated food (purple) stays far below it, which is why the countdown is about the food |
 | ~3:30 | nothing to click | power returns (simulated 03:30) | Banner **Power back**, countdown gone, compressor ON, alert feed shows "Power is back ... Maximum temperature reached ...". Telegram receives the same message |
@@ -89,9 +114,9 @@ The approximate times assume `--speed 60` (one simulated minute per second). If 
 at most one `guardian/data` per second, which at x120 leaves only about 5 readings in the 10-minute
 forecast window.
 
-**Backup if the network fails:** sidebar **Replay**, recording "Power cut (file power_cut.csv)",
-start at hour 11.5, speed x300, Play. The same banner, countdown and alerts appear within seconds
-(no Telegram in this mode).
+**Backup if the network fails:** open `http://localhost:8501/?source=replay` (or sidebar
+**Replay**): recording "Power cut (file power_cut.csv)", start at hour 11.5, speed x300, Play. The
+cut comes after 6 s and the countdown 2 s later (no Telegram in this mode).
 
 ## 3. Create the Telegram bot (no experience needed)
 
@@ -108,7 +133,9 @@ start at hour 11.5, speed x300, Play. The same banner, countdown and alerts appe
    the word `bot` in front of it). In the text that appears, find `"chat":{"id":` followed by a
    number, e.g. `"chat":{"id":987654321,...`. That number is your **chat id**. If the page shows
    `"result":[]`, send another message to the bot and reload.
-7. Put the number after `TELEGRAM_CHAT_ID=` in `.env`.
+7. Put the number after `TELEGRAM_CHAT_ID=` in `.env`. Then **delete that page from the browser
+   history** (the address contains the token): open the history (Ctrl+H), find
+   `api.telegram.org`, and remove it.
 8. Run `python dashboard/telegram_bot.py` and send `/status` to the bot. It should answer.
 
 The bot only answers the chat whose id is in `.env`. Commands from anyone else are ignored.
@@ -118,14 +145,22 @@ The bot only answers the chat whose id is in `.env`. Commands from anyone else a
 - **Food temperature** is a virtual probe: a first-order lag of the measured air
   (`coldroom.product`, time constant from the twin, an ASSUMPTION). The countdown is the time
   until that estimated food reaches 8 °C.
-- **The range shown** ("likely between") is the model-parameter uncertainty (tau ± 2 se, PCM
-  conductance ± 20 %). The empirical band of `coldroom.product` needs forecast-error margins that
-  this app does not compute, and the parameter range does not include model-form error.
+- **"Food safe until"** is the lower end of the range measured on separate test cuts by
+  `scripts/run_all.py` (forecast − margin), read from `results/safetime_margins.json` or
+  `results/table_safetime.csv`. "Expected" is the forecast itself, which was optimistic in every
+  test cut, by a few minutes. The coverage next to the range is read from the same file. At the
+  time of writing: 15/16 test cuts with 0 kg and with 3 kg, 11/16 with 6 kg. Margins exist only
+  for 0, 3 and 6 kg; for any other value the screen says "range not validated for X kg" and
+  shows the forecast alone. Without the results file there is no range either.
 - **Without the 4th (ambient) probe** the forecast assumes 25 °C outside
-  (`SafeTimeConfig.t_out`), which is optimistic in a Tunis summer.
+  (`SafeTimeConfig.t_out`). The countdown then shows a red warning: in the tests it was
+  optimistic, with a mean error of 30 to 51 min (`results/table_safetime.csv`).
 - **Maintenance hints** come from `coldroom.detection`, comparing compressor cycles with a normal
-  profile learned on `data/generated/normal.csv`. They need several hours of data. In replays
-  they also show a few "dirty condenser" hints on the refrigerant-leak run and once, late, on the
-  48 h power-cut run, so they are hints, not diagnoses. Switch them off in the sidebar if needed.
+  profile learned on `data/generated/normal.csv`. They need several hours of data and are
+  shown once per fault per recording. Measured in `results/table_detection.csv` (headline, 40
+  twin runs per fault): a dirty condenser was found in 100 % of runs with no other rule firing;
+  a refrigerant leak was found in 47.5 % of runs, and in 70 % of the leak runs another rule also
+  fired after the leak started. So they are hints, not diagnoses. Keep them off
+  for the pitch (`--no-maintenance`, sidebar "Maintenance checks").
 - **The firmware `guardian/events` messages** (immediate power-cut notice) appear in "Recent
   events" on the dashboard. The bot sends only alerts.

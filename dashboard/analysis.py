@@ -6,21 +6,27 @@ same records (same ids) from the same data:
 * the forecaster is :func:`coldroom.alerts.with_product` around :func:`product_forecaster`
   (virtual food probe, :func:`coldroom.product.product_forecast`), so ``safe_time_min`` is the
   FOOD safe time (product reaches 8 degC) and ``air_safe_time_min`` the air one;
+* tau (how fast the room warms): with no ice it is learned from the OFF cycles before the cut;
+  with ice packs it is a commissioning tau learned once on a no-PCM history
+  (:func:`commissioning_tau`), because :func:`coldroom.safetime.estimate_tau` assumes a room
+  without PCM and would count the ice twice;
+* the band of the food safe time is the EMPIRICAL one: forecast - margin_lo .. forecast +
+  margin_hi, with the margins measured on separate test cuts by ``scripts/run_all.py``
+  (``results/safetime_margins.json`` or ``results/table_safetime.csv``, :func:`load_margins`).
+  Margins exist only for the tested ice loads (0, 3, 6 kg); for any other load, or without the
+  results file, no band is given (:class:`Band`);
 * the maintenance hints come from the detection rules of :mod:`coldroom.detection`, with the
   normal profile learned once from the twin's normal run (``data/generated/normal.csv``, or a
-  fresh v2 twin run when that file has not been generated).
-
-Band of the food safe time: ``coldroom.product`` gives an empirical band only when forecast-error
-margins are passed (fitted by ``coldroom.evaluation.fit_margins`` on a sweep of separate cuts,
-too slow to run here and not saved in ``results/``). Without margins the band shown is the
-parameter-uncertainty band of the same forecast (``prod_8C_param_lo_min`` /
-``prod_8C_param_hi_min``: tau +- 2 se x UA_pcm +- 20 %); it does not include the model-form error.
+  fresh v2 twin run when that file has not been generated); one hint per rule per recording.
 """
 from __future__ import annotations
 
+import functools
+import json
 import logging
 import warnings
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -33,21 +39,157 @@ from coldroom.features import cycle_features
 
 LOG = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parents[1]
+RESULTS = ROOT / "results"
 NORMAL_CSV = ROOT / "data" / "generated" / "normal.csv"
 #: Detection rules that become maintenance alerts (the other rules duplicate sensor alerts).
 MAINTENANCE_RULES = ("fouled_condenser", "refrigerant_leak")
 #: Key prefix of the headline product limit (8 degC), e.g. ``prod_8C``.
 P8 = product.key(LIMITS.T_high)
+#: kg of ice -> case name of the safe-time evaluation (config.PCM.cases).
+CASES = {0.0: "no_pcm", 3.0: "pcm_3kg", 6.0: "pcm_6kg"}
+
+Margins = dict[float, tuple[float, float]]
+
+
+# =============== margins (empirical band) ===============
+@dataclass(frozen=True)
+class Band:
+    """Validated range of the food safe time for one ice load.
+
+    ``margins``: ``limit degC -> (margin_lo_min, margin_hi_min)``, empty when not validated.
+    ``covered`` / ``n``: test cuts whose true time fell inside the band (8 degC limit).
+    """
+
+    m_ice: float
+    margins: Margins = field(default_factory=dict)
+    covered: int | None = None
+    n: int | None = None
+    source: str = ""
+
+    @property
+    def validated(self) -> bool:
+        """True when the 8 degC margins are known."""
+        return LIMITS.T_high in self.margins
+
+    def label(self) -> str:
+        """Text shown next to the range on the screen and in Telegram."""
+        if not self.validated:
+            return f"range not validated for {self.m_ice:g} kg"
+        if self.covered is not None and self.n:
+            return f"covered {self.covered}/{self.n} test cuts"
+        return "range measured on test cuts"
+
+
+def _covered(coverage: float, n: float) -> tuple[int | None, int | None]:
+    """``(covered, n)`` from a coverage given as a share (<= 1) or a count."""
+    if not (np.isfinite(coverage) and np.isfinite(n) and n > 0):
+        return None, None
+    return (int(round(coverage * n)) if coverage <= 1 else int(coverage)), int(n)
+
+
+def _from_json(path: Path, case: str) -> tuple[Margins, int | None, int | None] | None:
+    """Margins of ``case`` from ``{case: {limit_C: {margin_lo_min, margin_hi_min, coverage, n}}}``."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    rows = data.get(case)
+    if not isinstance(rows, dict):
+        return None
+    margins, cov = {}, (None, None)
+    for lim, r in rows.items():
+        lo, hi = float(r.get("margin_lo_min", np.nan)), float(r.get("margin_hi_min", np.nan))
+        if np.isfinite(lo) and np.isfinite(hi):
+            margins[float(lim)] = (lo, hi)
+            if float(lim) == LIMITS.T_high:
+                cov = _covered(float(r.get("coverage", np.nan)), float(r.get("n", np.nan)))
+    return margins, *cov
+
+
+def _from_csv(path: Path, case: str) -> tuple[Margins, int | None, int | None] | None:
+    """Margins of ``case`` from the headline rows (probe ambient, product) of table_safetime.csv."""
+    from coldroom.evaluation import margins_for   # heavy module, imported only when needed
+    t = pd.read_csv(path)
+    t = t[(t.role == "headline") & (t.ambient == "probe") & (t.target == "product")]
+    if t.empty:
+        return None
+    margins = margins_for(t.set_index(["case", "limit_C"]), case)
+    row = t[(t.case == case) & (t.limit_C == LIMITS.T_high)]
+    cov = (None, None)
+    if len(row):
+        cov = _covered(float(row.emp_band_coverage.iloc[0]), float(row.n_valid.iloc[0]))
+    return margins, *cov
+
+
+def load_margins(m_ice: float, results: Path = RESULTS) -> Band:
+    """Empirical band of the food safe time for ``m_ice`` kg of ice packs.
+
+    ``results/safetime_margins.json`` is preferred; ``results/table_safetime.csv`` is used
+    otherwise. Only the tested loads (:data:`CASES`) have margins; anything else, a missing or
+    unreadable file, gives a :class:`Band` that is not validated.
+    """
+    case = CASES.get(float(m_ice))
+    if case is None:
+        return Band(float(m_ice))
+    for name, reader in (("safetime_margins.json", _from_json), ("table_safetime.csv", _from_csv)):
+        path = Path(results) / name
+        if not path.exists():
+            continue
+        try:
+            got = reader(path, case)
+        except (ValueError, KeyError, AttributeError, TypeError) as exc:
+            LOG.warning("cannot read %s: %s", path, exc)
+            continue
+        if got is not None and got[0]:
+            return Band(float(m_ice), got[0], got[1], got[2], name)
+    return Band(float(m_ice))
+
+
+@functools.lru_cache(maxsize=4)
+def fallback_mae_range(results: Path = RESULTS) -> tuple[float, float] | None:
+    """``(min, max)`` MAE in minutes of the food forecast without the ambient probe (25 degC assumed)."""
+    path = Path(results) / "table_safetime.csv"
+    try:
+        t = pd.read_csv(path)
+        t = t[t.role.str.startswith("sensitivity: no ambient probe") & (t.target == "product")
+              & (t.limit_C == LIMITS.T_high)]
+        return (float(t.MAE_min.min()), float(t.MAE_min.max())) if len(t) else None
+    except (OSError, ValueError, AttributeError, KeyError):
+        return None
+
+
+
+def no_ambient_warning() -> str:
+    """Warning shown when the outside probe is missing (MAE range read from results/)."""
+    mae = fallback_mae_range()
+    tail = f" (MAE {mae[0]:.0f}-{mae[1]:.0f} min in tests)" if mae else ""
+    return f"No ambient probe: forecast assumes 25 °C and is optimistic{tail}."
+
+
+# =============== tau ===============
+@functools.lru_cache(maxsize=1)
+def commissioning_tau() -> dict | None:
+    """tau learned once on a no-PCM normal history of the twin (:func:`coldroom.evaluation.history_tau`).
+
+    On a real room this is the commissioning step: log a day without ice packs. None if it
+    cannot be learned.
+    """
+    from coldroom.evaluation import history_tau
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return dict(history_tau())
+    except ValueError as exc:
+        LOG.warning("commissioning tau not available: %s", exc)
+        return None
 
 
 def product_forecaster(m_ice: float, cfg: SafeTimeConfig | None = None,
-                       probe: ProductProbeConfig = PRODUCT_PROBE,
-                       margins: Mapping[float, tuple[float, float]] | None = None) -> Forecaster:
+                       probe: ProductProbeConfig = PRODUCT_PROBE, margins: Margins | None = None,
+                       tau_info: Mapping | None = None) -> Forecaster:
     """Product (food) forecaster for :func:`coldroom.alerts.with_product`. Never raises.
 
-    tau is learned from the OFF cycles before the cut (as :func:`coldroom.alerts.cut_forecast`
-    does for the air). Without ``margins`` the 8 degC band is the parameter band (module doc);
-    ``band`` in the result says which one it is.
+    tau: ``tau_info`` when given; else, only with no ice, learned from the OFF cycles before the
+    cut (same rule as :func:`coldroom.alerts.cut_forecast`). The 8 degC band is the empirical one
+    when ``margins`` has the 8 degC entry; ``band`` in the result is ``empirical`` only when its
+    values are finite, else ``none`` (no band, never the parameter band).
     """
     cfg = cfg or SafeTimeConfig()
 
@@ -55,19 +197,18 @@ def product_forecaster(m_ice: float, cfg: SafeTimeConfig | None = None,
         try:
             norm = safetime.load(df, cfg)
         except ValueError:
-            return {"status": "insufficient_data"}
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            try:
-                tau = safetime.estimate_tau(norm, cfg, h_stop=t_cut_s, allow_cut=False)
-            except ValueError:
-                tau = None
+            return {"status": "insufficient_data", "band": "none"}
+        tau = tau_info
+        if tau is None and m_ice == 0:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    tau = safetime.estimate_tau(norm, cfg, h_stop=t_cut_s, allow_cut=False)
+                except ValueError:
+                    tau = None
         out = product.product_forecast(norm, t_cut_s, m_ice, tau, cfg, probe, margins=margins)
-        out["band"] = "empirical"
-        if not np.isfinite(out[f"{P8}_lo_min"]) and np.isfinite(out[f"{P8}_param_lo_min"]):
-            out[f"{P8}_lo_min"] = out[f"{P8}_param_lo_min"]
-            out[f"{P8}_hi_min"] = out[f"{P8}_param_hi_min"]
-            out["band"] = "parameter"
+        finite = np.isfinite([out[f"{P8}_lo_min"], out[f"{P8}_hi_min"]]).all()
+        out["band"] = "empirical" if finite else "none"
         return out
     return forecast
 
@@ -91,8 +232,13 @@ def memoised(fc: Forecaster) -> Forecaster:
     return run
 
 
+# =============== maintenance ===============
 class Detector:
-    """Maintenance rules of :mod:`coldroom.detection` on a growing recording (profile learned once)."""
+    """Maintenance rules of :mod:`coldroom.detection` on a growing recording (profile learned once).
+
+    Only the FIRST event of each rule is kept: one hint per fault per recording (the rules
+    fire again on every later cycle while the fault lasts).
+    """
 
     def __init__(self, normal_csv: Path = NORMAL_CSV, cfg=DETECTION_TWIN,
                  normal_frame: Callable[[], pd.DataFrame] | None = None) -> None:
@@ -116,7 +262,7 @@ class Detector:
         return self._profile
 
     def events(self, df: pd.DataFrame) -> list[tuple[str, float]]:
-        """``(rule, t_s)`` of the maintenance rules (seconds from the first row); [] when unusable."""
+        """First ``(rule, t_s)`` of each maintenance rule (seconds from the first row); [] when unusable."""
         key = (str(df["timestamp"].iloc[0]), str(df["timestamp"].iloc[-1]), len(df)) if len(df) else ()
         if self._cache is not None and self._cache[0] == key:
             return self._cache[1]
@@ -128,24 +274,36 @@ class Detector:
                 ev = detection.all_rule_events(d, prof.derive(cycle_features(d)), prof, self.cfg)
         except (ValueError, KeyError, IndexError):
             ev = []
-        out = [(r, float(t)) for r, t in ev if r in MAINTENANCE_RULES]
+        first: dict[str, float] = {}
+        for r, t in sorted(((r, float(t)) for r, t in ev if r in MAINTENANCE_RULES), key=lambda e: e[1]):
+            first.setdefault(r, t)
+        out = sorted(first.items(), key=lambda e: e[1])
         self._cache = (key, out)
         return out
 
 
+# =============== analyzer ===============
 class Analyzer:
     """Alerts of a recording with the food safe time (and maintenance hints when enabled).
 
-    :meth:`alerts` never raises: on an unexpected error it logs it, keeps the previous result
-    and puts the reason in :attr:`error` (the screen must keep running on stage).
+    :attr:`band` is the validated range for this ice load (label for the screen). :meth:`alerts`
+    never raises: on an unexpected error it logs it, keeps the previous result and puts the
+    reason in :attr:`error` (the screen must keep running on stage).
     """
 
     def __init__(self, m_ice: float = 0.0, room: str = "room-1", maintenance: bool = True,
-                 detector: Detector | None = None) -> None:
-        """``m_ice``: kg of ice / PCM in the room; ``maintenance``: run the detection rules."""
+                 detector: Detector | None = None, band: Band | None = None,
+                 tau_info: Mapping | None = None) -> None:
+        """``m_ice``: kg of ice / PCM; ``band`` / ``tau_info`` override :func:`load_margins` /
+        :func:`commissioning_tau` (tests)."""
         self.m_ice, self.room = float(m_ice), room
-        self.forecaster = memoised(with_product(product_forecaster(self.m_ice),
-                                                air_forecaster(self.m_ice)))
+        self.band = band if band is not None else load_margins(self.m_ice)
+        tau = tau_info if tau_info is not None else (commissioning_tau() if self.m_ice > 0 else None)
+        self.tau_info = tau
+        cfg = SafeTimeConfig()
+        self.forecaster = memoised(with_product(
+            product_forecaster(self.m_ice, cfg, margins=self.band.margins or None, tau_info=tau),
+            air_forecaster(self.m_ice, cfg, tau_info=tau)))
         self.detector = (detector or Detector()) if maintenance else None
         self.error: str | None = None
         self._last: list[Alert] = []
@@ -172,4 +330,3 @@ class Analyzer:
             return self._last
         self.error, self._last, self._key = None, got, key
         return got
-

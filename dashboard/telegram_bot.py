@@ -25,6 +25,7 @@ import logging
 import sys
 import threading
 import time
+import traceback
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -41,7 +42,7 @@ for _p in (ROOT, ROOT / "src"):
 
 from coldroom.alerts import Alert, Deduplicator  # noqa: E402
 from dashboard import state  # noqa: E402
-from dashboard.analysis import Analyzer  # noqa: E402
+from dashboard.analysis import Analyzer, Band, load_margins, no_ambient_warning  # noqa: E402
 from dashboard.mqtt_feed import MqttFeed, broker_settings  # noqa: E402
 
 LOG = logging.getLogger("telegram_bot")
@@ -67,19 +68,21 @@ def load_telegram_config(env_path: Path = ROOT / ".env") -> tuple[str | None, st
     return token, chat
 
 
-def format_alert(a: Alert) -> str:
+def format_alert(a: Alert, band: Band | None = None) -> str:
     """Text sent for one alert: header, the plain-language message, the action (once).
 
-    For a power cut the band of the safe time is added when the record has one.
+    For a power cut whose record has a validated range, the lower end of that range (the time
+    to plan with) is added, with ``band``'s label (e.g. "covered 15/16 test cuts"). The message
+    itself quotes the point forecast (wording of coldroom.alerts).
     """
     lines = [f"Cold-Room Guardian - {a.room}", a.message]
     if a.type == "power_cut" and a.cut_start and a.safe_time_lo_min is not None \
-            and a.safe_time_hi_min is not None:
+            and a.safe_time_hi_min is not None and a.safe_time_lo_min != a.air_safe_time_min:
         try:
             start = pd.Timestamp(a.cut_start)
             lo = state.fmt_clock(start + pd.Timedelta(minutes=a.safe_time_lo_min))
-            hi = state.fmt_clock(start + pd.Timedelta(minutes=a.safe_time_hi_min))
-            lines.append(f"Likely range: safe until between {lo} and {hi}.")
+            label = f"; {band.label()}" if band is not None and band.validated else ""
+            lines.append(f"To be safe, plan for {lo} (lower end of the tested range{label}).")
         except (ValueError, TypeError):
             pass
     if a.action and a.action not in a.message:
@@ -87,7 +90,7 @@ def format_alert(a: Alert) -> str:
     return "\n".join(lines)
 
 
-def format_status(snap: state.Snapshot, alerts: Sequence[Alert]) -> str:
+def format_status(snap: state.Snapshot, alerts: Sequence[Alert], band: Band | None = None) -> str:
     """Answer to ``/status``: latest readings and the power-cut countdown, if any."""
     df = state.to_frame(snap.rows)
     k = state.kpis(df)
@@ -102,8 +105,11 @@ def format_status(snap: state.Snapshot, alerts: Sequence[Alert]) -> str:
     lines.append(f"Door: {'OPEN for %.0f min' % k.door_open_min if k.door_open else 'closed'}")
     lines.append(f"Mains power: {'OK' if k.mains_ok else 'POWER CUT'}")
     cd = state.countdown(df, alerts)
-    lines.append(state.describe_countdown(cd) if cd else "No power cut.")
+    lines.append(state.describe_countdown(cd, band.label() if band else None) if cd else "No power cut.")
+    if cd is not None and not cd.ambient_probe:
+        lines.append(no_ambient_warning())
     return "\n".join(lines)
+
 
 
 # =============== Telegram API with backoff ===============
@@ -162,7 +168,7 @@ class Telegram:
                 resp = self._session.post(url, data=payload, timeout=timeout)
             else:
                 resp = self._session.get(url, params=payload, timeout=timeout)
-        except requests.RequestException as exc:
+        except Exception as exc:     # noqa: BLE001 - network or library error: never crash the bot
             LOG.warning("Telegram %s failed: %s", method, self._redact(f"{type(exc).__name__}: {exc}"))
             return None
         try:
@@ -225,9 +231,15 @@ class Telegram:
 class Bot:
     """Alerts in, Telegram messages out; ``/status`` from the owner's chat."""
 
-    def __init__(self, tg: Telegram, analyzer: Analyzer | None = None, prefix: str | None = None) -> None:
-        """With ``analyzer`` the alerts are computed from the data; else read from guardian/alerts."""
+    def __init__(self, tg: Telegram, analyzer: Analyzer | None = None, prefix: str | None = None,
+                 band: Band | None = None) -> None:
+        """With ``analyzer`` the alerts are computed from the data; else read from guardian/alerts.
+
+        ``band``: validated range for the room's ice load (label in the messages); default the
+        analyzer's band.
+        """
         self.tg, self.analyzer, self.prefix = tg, analyzer, prefix
+        self.band = band if band is not None else (analyzer.band if analyzer is not None else None)
         self.buffer = state.Buffer()
         self.dedup = Deduplicator()
         self.alerts: list[Alert] = []
@@ -254,7 +266,7 @@ class Bot:
         new = self.dedup.filter(current)
         for a in new:
             LOG.info("sending alert %s (%s)", a.type, a.severity)
-            self.tg.send(format_alert(a))
+            self.tg.send(format_alert(a, self.band))
         self.tg.flush()
         return len(new)
 
@@ -273,7 +285,7 @@ class Bot:
             return
         command = text.split()[0].split("@")[0]
         if command == "/status":
-            self.tg.send(format_status(self.buffer.snapshot(), self.alerts))
+            self.tg.send(format_status(self.buffer.snapshot(), self.alerts, self.band))
         elif command in ("/start", "/help"):
             self.tg.send(HELP)
 
@@ -281,7 +293,11 @@ class Bot:
         """Long-polling loop for commands (own thread); backs off on errors, never raises."""
         backoff = Backoff()
         while not stop.is_set():
-            updates = self.tg.get_updates(self.offset)
+            try:
+                updates = self.tg.get_updates(self.offset)
+            except Exception:     # noqa: BLE001 - the poll thread must never die
+                LOG.exception("getUpdates failed")
+                updates = None
             if updates is None:
                 backoff.fail(time.monotonic())
                 stop.wait(backoff.delay)
@@ -295,18 +311,52 @@ class Bot:
 
 
 class RedactFilter(logging.Filter):
-    """Removes the token from every log record (belt and braces)."""
+    """Removes the token from every log record, tracebacks included.
+
+    The traceback (``exc_info`` / ``exc_text``) and ``stack_info`` are formatted here, redacted
+    and appended to the message; ``exc_info`` is then cleared so no handler formats the raw
+    traceback again.
+    """
 
     def __init__(self, secret: str | None) -> None:
         super().__init__()
         self.secret = secret
 
+    def redact(self, text: str) -> str:
+        """``text`` without the secret."""
+        return text.replace(self.secret, "<TOKEN>") if self.secret else text
+
     def filter(self, record: logging.LogRecord) -> bool:
-        if self.secret:
-            msg = record.getMessage()
-            if self.secret in msg:
-                record.msg, record.args = msg.replace(self.secret, "<TOKEN>"), ()
+        if not self.secret:
+            return True
+        msg = record.getMessage()
+        extra = []
+        if record.exc_info:
+            extra.append(logging.Formatter().formatException(record.exc_info))
+        elif record.exc_text:
+            extra.append(record.exc_text)
+        if record.stack_info:
+            extra.append(record.stack_info)
+        if extra or self.secret in msg:
+            record.msg = self.redact("\n".join([msg, *extra]))
+            record.args = ()
+            record.exc_info, record.exc_text, record.stack_info = None, None, None
         return True
+
+
+def install_excepthooks(secret: str | None) -> None:
+    """``sys.excepthook`` and ``threading.excepthook`` that print redacted tracebacks."""
+    red = RedactFilter(secret)
+
+    def main_hook(exc_type, exc, tb) -> None:
+        sys.stderr.write(red.redact("".join(traceback.format_exception(exc_type, exc, tb))))
+
+    def thread_hook(args: threading.ExceptHookArgs) -> None:
+        name = args.thread.name if args.thread else "?"
+        text = "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback))
+        sys.stderr.write(red.redact(f"Exception in thread {name}:\n{text}"))
+
+    sys.excepthook, threading.excepthook = main_hook, thread_hook
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -315,7 +365,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--source", choices=("alerts", "data"), default="alerts",
                    help="alerts: read guardian/alerts (alert engine running); data: compute them here")
-    p.add_argument("--pcm", type=float, default=0.0, help="kg of ice / PCM (only with --source data)")
+    p.add_argument("--pcm", type=float, default=0.0,
+                   help="kg of ice / PCM in the room (forecast with --source data; range label always)")
     p.add_argument("--room", default=state.ROOM_DEFAULT)
     p.add_argument("--dry-run", action="store_true", help="print the messages, never send")
     p.add_argument("--env", type=Path, default=ROOT / ".env", help="file holding TELEGRAM_TOKEN / _CHAT_ID")
@@ -332,6 +383,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     for h in logging.getLogger().handlers:
         h.addFilter(RedactFilter(token))
+    install_excepthooks(token)
     for noisy in ("urllib3", "requests"):          # their DEBUG lines contain the request URL
         logging.getLogger(noisy).setLevel(logging.WARNING)
     tg = Telegram(token, chat)
@@ -339,7 +391,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOG.info("dry run: %s; messages are printed, nothing is sent",
                  "--dry-run given" if args.dry_run else "no TELEGRAM_TOKEN / TELEGRAM_CHAT_ID in .env")
     analyzer = Analyzer(args.pcm, args.room) if args.source == "data" else None
-    bot = Bot(tg, analyzer, args.prefix)
+    bot = Bot(tg, analyzer, args.prefix, band=load_margins(args.pcm))
     t = state.topics(args.prefix)
     env = broker_settings(None)
     settings = type(env)(args.host, args.port, args.prefix, env.user, env.password)

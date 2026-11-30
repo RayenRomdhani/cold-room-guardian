@@ -40,7 +40,7 @@ from coldroom.alerts import Alert, Deduplicator  # noqa: E402
 from coldroom.config import LIMITS, ROOM, SCENARIOS  # noqa: E402
 from coldroom.io import read_common  # noqa: E402
 from dashboard import state  # noqa: E402
-from dashboard.analysis import Analyzer  # noqa: E402
+from dashboard.analysis import Analyzer, Band, no_ambient_warning  # noqa: E402
 from dashboard.mqtt_feed import BrokerSettings, MqttFeed, broker_settings  # noqa: E402
 
 REFRESH_S = 1.0                       # choice: one refresh per second
@@ -77,6 +77,9 @@ CSS = f"""
 .crg-count .big {{font-size: 4.4rem; font-weight: 800; line-height: 1.1; color: #111;}}
 .crg-count .left {{font-size: 1.8rem; font-weight: 700; color: #111;}}
 .crg-count .band {{font-size: 1.35rem; color: #333;}}
+.crg-count .warn {{font-size: 1.2rem; font-weight: 700; color: {state.PALETTE['critical']};}}
+.crg-offline {{background: {state.PALETTE['critical']}; color: #FFF; border-radius: 10px;
+               padding: 8px 16px; font-size: 1.3rem; font-weight: 700; margin: 4px 0 10px 0;}}
 .crg-count .note {{font-size: 0.95rem; color: #555;}}
 .crg-tile {{border: 1px solid #D5D9DE; border-left: 10px solid #D5D9DE; border-radius: 12px;
             background: #FFF; padding: 10px 14px; min-height: 128px;}}
@@ -98,8 +101,25 @@ CSS = f"""
 
 # =============== data sources ===============
 @st.cache_resource(show_spinner=False)
+def feed_registry() -> dict:
+    """Process-wide ``(host, port, prefix) -> (feed, buffer)`` of the running subscribers."""
+    return {}
+
+
+def get_live(host: str, port: int, prefix: str) -> tuple[MqttFeed, state.Buffer]:
+    """The subscriber for this broker / prefix; subscribers of other settings are stopped."""
+    reg, key = feed_registry(), (host, port, prefix)
+    for old in [k for k in reg if k != key]:
+        reg.pop(old)[0].stop()
+        live_feed.clear()
+    if key not in reg:
+        reg[key] = live_feed(host, port, prefix)
+    return reg[key]
+
+
+@st.cache_resource(show_spinner=False)
 def live_feed(host: str, port: int, prefix: str) -> tuple[MqttFeed, state.Buffer]:
-    """One background MQTT subscriber and its buffer per broker / prefix (shared by all viewers)."""
+    """One background MQTT subscriber and its buffer per broker / prefix (use :func:`get_live`)."""
     env = broker_settings()
     buf = state.Buffer()
     t = state.topics(prefix)
@@ -187,30 +207,39 @@ def render_banner(b: state.Banner) -> None:
                 f"<span class='t'>{html.escape(b.text)}</span></div>", unsafe_allow_html=True)
 
 
-def render_countdown(cd: state.Countdown) -> None:
-    """Big "Food safe until HH:MM" block during a power cut."""
+def render_countdown(cd: state.Countdown, band: Band) -> None:
+    """Big "Food safe until HH:MM" block during a power cut.
+
+    The headline is the lower end of the validated range (forecast - margin_lo); the point
+    forecast is shown as "expected". The range label comes from ``band`` (coverage measured on
+    test cuts, or "range not validated for X kg").
+    """
     since = f"Power cut since {state.fmt_clock(cd.cut_start)}"
     if cd.state == "estimating":
         big = "Estimating the safe time..."
         left = f"Ready at {state.fmt_clock(cd.ready_at)} (needs the first minutes of the cut)"
-        band, note = since, "Keep the door closed."
+        rng, note = since, "Keep the door closed."
     elif cd.state == "no_estimate":
-        big, left, band, note = "Safe time not available", cd.message, since, ""
+        big, left, rng, note = "Safe time not available", cd.message, since, ""
     else:
         what = "Food" if cd.basis == "food" else "Room air"
         big = f"{what} safe until {state.fmt_clock(cd.safe_until)}"
         mins = cd.minutes_left or 0.0
         left = f"{state.fmt_duration(mins)} left" if mins > 0 else "Safe time is over"
-        band = since
-        if cd.lo_until is not None and cd.hi_until is not None:
-            band = (f"Likely between {state.fmt_clock(cd.lo_until)} and {state.fmt_clock(cd.hi_until)}"
-                    f" · {since}")
-        note = ("Food = estimated food temperature (virtual probe) reaching 8 °C; "
-                "band = model parameter uncertainty. Keep the door closed."
+        if cd.lo_until is not None and cd.hi_until is not None and cd.expected_until is not None:
+            left += f" · expected {state.fmt_clock(cd.expected_until)}"
+            rng = (f"Range {state.fmt_clock(cd.lo_until)} to {state.fmt_clock(cd.hi_until)}"
+                   f" ({band.label()}) · {since}")
+        elif cd.basis == "food":
+            rng = f"{since} · {band.label()}"
+        else:
+            rng = since
+        note = ("Food = estimated food temperature (virtual probe) reaching 8 °C. Keep the door closed."
                 if cd.basis == "food" else "Room air reaching 8 °C (no food estimate). Keep the door closed.")
+    warn = "" if cd.ambient_probe else f"<div class='warn'>{html.escape(no_ambient_warning())}</div>"
     st.markdown(f"<div class='crg-count'><div class='big'>{html.escape(big)}</div>"
-                f"<div class='left'>{html.escape(left)}</div><div class='band'>{html.escape(band)}</div>"
-                f"<div class='note'>{html.escape(note)}</div></div>", unsafe_allow_html=True)
+                f"<div class='left'>{html.escape(left)}</div><div class='band'>{html.escape(rng)}</div>"
+                f"{warn}<div class='note'>{html.escape(note)}</div></div>", unsafe_allow_html=True)
 
 
 def render_kpis(k: state.Kpis) -> None:
@@ -340,18 +369,26 @@ def render_haccp(df: pd.DataFrame, sent: list[Alert]) -> None:
 
 def render_page(df: pd.DataFrame, all_alerts: list[Alert], sent: list[Alert], events: list[dict],
                 subtitle: str, maintenance: bool, window_h: float | None, error: str | None,
-                show_all: bool = True) -> None:
-    """The whole page, top to bottom (``events``: guardian/events messages, live only)."""
+                show_all: bool = True, band: Band | None = None, offline: str | None = None,
+                missing: str = state.NO_ESTIMATE) -> None:
+    """The whole page, top to bottom.
+
+    ``events``: guardian/events messages (live only); ``all_alerts``: the records the banner and
+    the countdown use (received records first); ``offline``: red line under the title;
+    ``missing``: countdown text when no safe-time record exists after the window.
+    """
     st.markdown(f"<div class='crg-head'><span class='title'>Cold-Room Guardian</span>"
                 f"<span class='sub'>{html.escape(subtitle)}</span></div>", unsafe_allow_html=True)
+    if offline:
+        st.markdown(f"<div class='crg-offline'>{html.escape(offline)}</div>", unsafe_allow_html=True)
     render_banner(state.banner(df, all_alerts))
     k = state.kpis(df)
     if k is None:
         st.markdown("Waiting for the first reading...")
         return
-    cd = state.countdown(df, all_alerts)
+    cd = state.countdown(df, all_alerts, missing_message=missing)
     if cd is not None:
-        render_countdown(cd)
+        render_countdown(cd, band or Band(0.0))
     render_kpis(k)
     render_chart(df, window_h, show_all)
     left, right = st.columns([2.2, 1])
@@ -376,24 +413,40 @@ def session_slot(name: str, key: tuple) -> dict:
 
 @st.fragment(run_every=REFRESH_S)
 def live_view(host: str, port: int, prefix: str, pcm: float, maintenance: bool,
-              window_h: float | None, show_all: bool) -> None:
-    """LIVE page, refreshed every second from the MQTT buffer."""
-    feed, buf = live_feed(host, port, prefix)
+              window_h: float | None, show_all: bool, compute_here: bool) -> None:
+    """LIVE page, refreshed every second from the MQTT buffer.
+
+    Alerts: by default the records of the alert engine (guardian/alerts), so the dashboard and
+    the bot show the same ones. With ``compute_here`` the dashboard also computes them; a
+    received record then replaces the computed one with the same id, in the feed and in the
+    countdown.
+    """
+    feed, buf = get_live(host, port, prefix)
     snap = buf.snapshot()
-    slot = session_slot("_live", (host, port, prefix, pcm, maintenance, snap.generation))
+    slot = session_slot("_live", (host, port, prefix, pcm, maintenance, compute_here, snap.generation))
     if slot["analyzer"] is None:
-        slot["analyzer"] = Analyzer(pcm, maintenance=maintenance)
+        slot["analyzer"] = Analyzer(pcm, maintenance=maintenance and compute_here)
     df = state.to_frame(snap.rows)
-    computed = slot["analyzer"].alerts(df)
     received = sorted(snap.alerts, key=state.alert_seconds)
-    merged = sorted(received + computed, key=state.alert_seconds)   # stable: received first
-    slot["sent"] += slot["dedup"].filter(merged)
+    if compute_here:
+        records = state.merge_alerts(slot["analyzer"].alerts(df), received)
+        missing = state.NO_ESTIMATE
+    else:
+        records = received
+        missing = ("No safe-time alert received yet. Is dashboard/alert_engine.py running? "
+                   "(or switch Alerts to 'computed here' in the sidebar)")
+    state.replace_by_id(slot["sent"], received)
+    slot["sent"] += slot["dedup"].filter(records)
+    offline = None
+    if feed.unreachable():
+        offline = f"Broker {host} not reachable: switch to Replay (sidebar)"
     link = "connected" if feed.connected else "connecting to the broker..."
     source = {"esp32": "ESP32", "twin": "digital twin (no ESP32)", "none": "no data yet"}[snap.source]
     age = "" if snap.last_message_age_s is None else f", last message {snap.last_message_age_s:.0f} s ago"
-    subtitle = f"LIVE · {host} · {prefix} · {link} · source: {source}{age}"
-    render_page(df, received + computed, slot["sent"], snap.events,
-                subtitle, maintenance, window_h, slot["analyzer"].error, show_all)
+    alerts_from = "computed here" if compute_here else "alert engine"
+    subtitle = f"LIVE · {host} · {prefix} · {link} · source: {source}{age} · alerts: {alerts_from}"
+    render_page(df, records, slot["sent"], snap.events, subtitle, maintenance, window_h,
+                slot["analyzer"].error, show_all, slot["analyzer"].band, offline, missing)
 
 
 @st.fragment(run_every=REFRESH_S)
@@ -420,7 +473,7 @@ def replay_view(opt: str, pcm: float, start_h: float, speed: float, maintenance:
     state_txt = "end of the recording" if done else ("playing" if st.session_state.get("playing") else "paused")
     subtitle = f"REPLAY · {option_label(opt)} · x{speed:g} · {state_txt}"
     render_page(df, computed, slot["sent"], [], subtitle, maintenance, window_h,
-                slot["analyzer"].error, show_all)
+                slot["analyzer"].error, show_all, slot["analyzer"].band)
 
 
 # =============== page ===============
@@ -429,7 +482,8 @@ def sidebar() -> dict:
     ss = st.session_state
     sb = st.sidebar
     sb.markdown("## Cold-Room Guardian")
-    ss.setdefault("source", "Live")
+    if "source" not in ss:      # ?source=replay opens the page in Replay (stage fallback bookmark)
+        ss["source"] = "Replay" if st.query_params.get("source", "").lower() == "replay" else "Live"
     sb.radio("Data source", ["Live", "Replay"], key="source",
              format_func=lambda s: "Live (MQTT)" if s == "Live" else "Replay (file or twin)")
     out: dict = {"source": ss["source"]}
@@ -443,11 +497,14 @@ def sidebar() -> dict:
         sb.number_input("Port", min_value=1, max_value=65535, step=1, key="mqtt_port")
         sb.text_input("Topic prefix", key="mqtt_prefix")
         sb.number_input("Ice packs (PCM) in the room, kg", min_value=0.0, max_value=50.0, step=1.0,
-                        key="pcm_live")
+                        key="pcm_live", help="Same value as the alert engine's --pcm")
+        ss.setdefault("alerts_here", False)
+        sb.radio("Alerts", [False, True], key="alerts_here",
+                 format_func=lambda v: "computed here" if v else "from the alert engine")
         if sb.button("Clear live data"):
-            live_feed(ss["mqtt_host"], int(ss["mqtt_port"]), ss["mqtt_prefix"])[1].clear()
+            get_live(ss["mqtt_host"], int(ss["mqtt_port"]), ss["mqtt_prefix"])[1].clear()
         out.update(host=ss["mqtt_host"], port=int(ss["mqtt_port"]), prefix=ss["mqtt_prefix"],
-                   pcm=float(ss["pcm_live"]))
+                   pcm=float(ss["pcm_live"]), compute_here=bool(ss["alerts_here"]))
     else:
         opts = replay_options()
         default = str(ROOT / "data" / "generated" / "power_cut.csv")
@@ -492,7 +549,7 @@ def main() -> None:
     s = sidebar()
     if s["source"] == "Live":
         live_view(s["host"], s["port"], s["prefix"], s["pcm"], s["maintenance"], s["window_h"],
-                  s["show_all"])
+                  s["show_all"], s["compute_here"])
     else:
         replay_view(s["opt"], s["pcm"], s["start_h"], s["speed"], s["maintenance"], s["window_h"],
                     s["show_all"])
