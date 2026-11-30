@@ -41,7 +41,7 @@ from coldroom import detection, product, safetime, twin_v2
 from coldroom import twin as twin_v1
 from coldroom.config import (DETECTION_TWIN, EVALUATION, FAULTS, LIMITS, LUMPED_PROBE, PCM,
                              PRODUCT_PROBE, ROOM, TWIN_RULES, V2_PARAMS, DetectionConfig,
-                             EvaluationConfig, ProductProbeConfig, SafeTimeConfig, TwinFeatures)
+                             EvaluationConfig, FaultParams, ProductProbeConfig, SafeTimeConfig, TwinFeatures)
 from coldroom.features import cycle_features
 from coldroom.io import read_common, write_common
 
@@ -237,11 +237,27 @@ def twin_config(twin: str = "v2", features: TwinFeatures = TwinFeatures(),
 
 
 # =============== detection campaign ===============
+def capacity_loss_at(raw: pd.DataFrame, t_h: float, faults: FaultParams = FAULTS) -> float:
+    """Refrigerant-leak capacity loss (fraction of Qc) of a twin leak run at time ``t_h``.
+
+    Twin truth read back from the unrounded run: the twins' leak model (``FaultParams.leak_per_h``
+    per hour of compressor run time since the onset, capped at ``leak_max``) applied to the run's
+    ``fault_active`` and true ``compressor_on`` columns.
+    """
+    t = raw.t_s.to_numpy(float)
+    dt = float(np.median(np.diff(t)))
+    on = (raw.fault_active.to_numpy() > 0) & (raw.compressor_on.to_numpy() > 0) & (t < t_h * 3600.0)
+    return float(min(faults.leak_per_h * on.sum() * dt / 3600.0, faults.leak_max))
+
+
 def _campaign(twin: str, features: TwinFeatures, n_seeds: int, onsets_h: Sequence[float],
-              cfg: DetectionConfig, ecfg: EvaluationConfig) -> tuple[pd.DataFrame, dict]:
+              cfg: DetectionConfig, ecfg: EvaluationConfig, window_h: float | None = None,
+              faults: Sequence[str] | None = None) -> tuple[pd.DataFrame, dict]:
     """Campaign rows plus per-run twin facts (normal kWh/day, true product time of the cuts)."""
     if len(onsets_h) > ecfg.max_onsets or n_seeds > ecfg.max_seeds:
         raise ValueError(f"at most {ecfg.max_onsets} onsets and {ecfg.max_seeds} seeds (fault seed block)")
+    window_h = FAULTS.duration_h - FAULTS.onset_h if window_h is None else window_h
+    names = detection.KNOWN_FAULTS if faults is None else [f for f in detection.KNOWN_FAULTS if f in faults]
     normal, kwh = normal_block(twin, features, ecfg.n_normal, ecfg.normal_seed, ecfg.normal_h)
     hold = normal_block(twin, features, ecfg.n_holdout, ecfg.holdout_seed, ecfg.holdout_h)[0]
     test = normal_block(twin, features, ecfg.n_test, ecfg.test_seed, ecfg.test_h)[0]
@@ -249,23 +265,29 @@ def _campaign(twin: str, features: TwinFeatures, n_seeds: int, onsets_h: Sequenc
     hold_days, test_days = ecfg.n_holdout * ecfg.holdout_h / 24.0, ecfg.n_test * ecfg.test_h / 24.0
     rows, test_counts = [], None
     for k, onset in enumerate(onsets_h):
-        hours = onset + FAULTS.duration_h - FAULTS.onset_h          # same time after the onset
-        runs = {}
+        hours = onset + window_h                                     # same time after the onset
+        runs, leak_raw = {}, []
         for j, name in enumerate(detection.KNOWN_FAULTS):
+            if name not in names:
+                continue
             raw = simulate_runs(twin, name, n_seeds, ecfg.fault_seed + 1000 * k + 100 * j, features,
                                 hours=hours, onset_h=onset)
             if name == "power_cut":
                 extras["prod_8C_min"] += [safetime.true_safe_time(f, LIMITS.T_high, col="T_prod_true")
                                           for f in raw]
+            if name == "refrigerant_leak":
+                leak_raw = raw
             runs[name] = as_logged(raw)
         for i in range(n_seeds):
-            faults = [(name, runs[name][i], onset) for name in detection.KNOWN_FAULTS]
+            faults = [(name, runs[name][i], onset) for name in names]
             res = detection.run_pipeline(list(normal), faults, list(hold), cfg, auto_duty=False)
             if test_counts is None:              # same profile and forest in every call
                 prof = res["profile"]
                 test_tab = [(d, prof.derive(c)) for d, c in _tables(test, cfg)]
                 test_counts = detection.episode_counts(test_tab, prof, res["iforest"], res["cfg"])
             for name, s in res["summary"].iterrows():
+                loss = (capacity_loss_at(leak_raw[i], onset + s.rule_delay_h)
+                        if name == "refrigerant_leak" and s.rule_detected else np.nan)
                 rows.append(dict(
                     fault=name, seed=i, onset_h=onset,
                     rule_detected=bool(s.rule_detected), rule_delay_h=s.rule_delay_h,
@@ -277,7 +299,7 @@ def _campaign(twin: str, features: TwinFeatures, n_seeds: int, onsets_h: Sequenc
                     holdout_if_episodes_insample=res["holdout"]["if_episodes"], holdout_days=hold_days,
                     test_rule_episodes=test_counts["rule_episodes"],
                     test_if_episodes=test_counts["if_episodes"], test_days=test_days,
-                    pre_onset_days=onset / 24.0))
+                    pre_onset_days=onset / 24.0, window_h=window_h, leak_loss_at_detection=loss))
     df = pd.DataFrame(rows)
     df[["rule_delay_h", "iforest_delay_h"]] = df[["rule_delay_h", "iforest_delay_h"]].astype(float)
     return df, extras
@@ -286,22 +308,27 @@ def _campaign(twin: str, features: TwinFeatures, n_seeds: int, onsets_h: Sequenc
 def detection_campaign(n_seeds: int = 20, onsets_h: Sequence[float] = (12.0,),
                        cfg: DetectionConfig | None = None, twin: str = "v2",
                        features: TwinFeatures = TwinFeatures(),
-                       ecfg: EvaluationConfig = EVALUATION) -> pd.DataFrame:
+                       ecfg: EvaluationConfig = EVALUATION, window_h: float | None = None,
+                       faults: Sequence[str] | None = None) -> pd.DataFrame:
     """Monte-Carlo detection campaign on the twin, one row per (fault, seed, onset).
 
     The normal profile is learned from ``ecfg.n_normal`` normal runs (``normal_h`` h). The
     ``n_holdout`` held-out normal runs set the Isolation Forest threshold, so the forest's
     false alarms there are in-sample; the headline false alarms of both methods are counted on
-    the fresh test block (``n_test`` x ``test_h`` h). Every fault run lasts until 36 h after its
-    onset. Thresholds are fixed (``auto_duty`` off): ``cfg`` None uses :func:`twin_config`.
+    the fresh test block (``n_test`` x ``test_h`` h). Every fault run lasts until ``window_h``
+    after its onset (None: ``FaultParams.duration_h - onset_h`` = 36 h). ``faults`` restricts
+    the campaign to some faults (same seeds as the full campaign). Thresholds are fixed
+    (``auto_duty`` off): ``cfg`` None uses :func:`twin_config`.
 
     Returns:
         Columns ``fault, seed, onset_h, rule_detected, rule_delay_h, rule_false_before,
         other_rules_after, false_door_after, iforest_detected, iforest_delay_h,
         iforest_false_before, holdout_rule_episodes, holdout_if_episodes_insample, holdout_days,
-        test_rule_episodes, test_if_episodes, test_days, pre_onset_days``.
+        test_rule_episodes, test_if_episodes, test_days, pre_onset_days, window_h,
+        leak_loss_at_detection`` (twin capacity loss when the rules first flag a leak, NaN otherwise).
     """
-    return _campaign(twin, features, n_seeds, onsets_h, cfg or twin_config(twin, features, ecfg), ecfg)[0]
+    return _campaign(twin, features, n_seeds, onsets_h, cfg or twin_config(twin, features, ecfg), ecfg,
+                     window_h, faults)[0]
 
 
 def rate_upper_95(k: int, days: float) -> float:

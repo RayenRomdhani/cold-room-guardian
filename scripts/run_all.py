@@ -25,6 +25,7 @@ import json
 import math
 import os
 import sys
+import textwrap
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -117,6 +118,21 @@ def _num(x: object) -> object:
     return x
 
 
+def count_label(k: int, n: int) -> str:
+    """Detection count of the report and the figures, e.g. ``19/20`` (one formatter everywhere)."""
+    return f"{k}/{n}"
+
+
+def covered_label(coverage: float, n: int) -> str:
+    """Band coverage as a count, e.g. ``11/16`` (``n/a`` when no cut was valid)."""
+    return count_label(round(coverage * n), n) if n and math.isfinite(coverage) else "n/a"
+
+
+def onset_label(onset_h: float) -> str:
+    """Clock time of a fault onset given in hours from midnight of day 1, e.g. 24 -> ``00:00``."""
+    return f"{int(onset_h) % 24:02d}:00"
+
+
 def fa_label(k: int, ub: float) -> str:
     """False-alarm text of the report, e.g. ``0 (≤0.30 / 7 d)``."""
     return f"{k} (≤{ub:.2f} / 7 d)"
@@ -142,6 +158,12 @@ def write_table(df: pd.DataFrame, out: Path, key: str) -> Path:
     """Write a result table as ``out/table_<key>.csv`` (common-format writer, LF, 6 significant digits)."""
     path = out / f"{TABLES[key]}.csv"
     write_common(df, path, float_format="%.6g")
+    return path
+
+
+def write_json(data: Mapping, path: Path) -> Path:
+    """Write ``data`` as UTF-8 JSON with LF line ends."""
+    path.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return path
 
 
@@ -171,7 +193,10 @@ def scenario_files(gen: Path, ecfg: EvaluationConfig, cfg: ReportConfig = REPORT
 def detection_study(s: Settings) -> dict:
     """Headline v2 campaign (rules with DETECTION_TWIN, Isolation Forest) and, in the full run, the v1
     comparison campaign (v1 thresholds calibrated on v1 normal runs)."""
-    out = {"v2": evaluation.detection_campaign(s.n_seeds, s.onsets_h, cfg=DETECTION_TWIN, ecfg=s.ecfg)}
+    out = {"v2": evaluation.detection_campaign(s.n_seeds, s.onsets_h, cfg=DETECTION_TWIN, ecfg=s.ecfg),
+           "v2_leak_window": evaluation.detection_campaign(s.n_seeds, s.onsets_h, cfg=DETECTION_TWIN, ecfg=s.ecfg,
+                                                           window_h=REPORT.leak_window_h,
+                                                           faults=["refrigerant_leak"])}
     if s.v1:
         out["v1"] = evaluation.detection_campaign(s.ablation_seeds, s.onsets_h, twin="v1", ecfg=s.ecfg)
     return dict(out, summary={twin: evaluation.campaign_summary(df) for twin, df in out.items()})
@@ -201,6 +226,21 @@ def validation_study() -> dict:
     return dict(ds=ds, bench=bench, rooms=rooms, ref_map=ref_map)
 
 
+def add_v2_room_values(val: dict, frames: Mapping[str, pd.DataFrame], st: dict) -> None:
+    """Add the headline v2 twin's value to the room checks where it differs from the v1 room
+    parameters: running current (mean while ON, normal scenario run) and the true AIR time to 8 C
+    after a cut without ice (mean of the safe-time sweep). Other rows: NaN (same parameter in v2)."""
+    normal = frames["normal"]
+    no_ice = st["sw"][st["sw"].case == CASES[0]]
+    v2 = {"I_on_A": (float(normal.current_A[normal.compressor_on == 1].mean()),
+                     "v2 normal run: mean compressor current while ON (COP model, Tunis August ambient)"),
+          "time_3_to_8C_h": (float(no_ice.air_8C_true_min.mean()) / 60.0,
+                             f"v2 sweep: true air time to 8 C, no ice, mean of {len(no_ice)} cuts")}
+    rooms = val["rooms"]
+    rooms["twin_v2_value"] = [v2.get(key, (np.nan, ""))[0] for key in rooms.twin_key]
+    rooms["twin_v2_basis"] = [v2.get(key, (np.nan, ""))[1] for key in rooms.twin_key]
+
+
 def restart_study() -> dict:
     """Restart summary and the total-current traces of the three strategies."""
     summary, traces = restart.restart_study()
@@ -223,27 +263,45 @@ def cycle_check(cfg: ReportConfig = REPORT) -> dict:
 
 
 # =============== tables ===============
-def _detection_blocks(det: dict) -> list[tuple[str, str, pd.DataFrame]]:
-    """(twin, onset label, campaign rows): v2 over all onsets and per onset, v1 over all onsets."""
-    v2 = det["v2"]
-    blocks = [("v2", "all", v2)]
-    if v2.onset_h.nunique() > 1:
-        blocks += [("v2", f"{o:g} h", v2[v2.onset_h == o]) for o in sorted(v2.onset_h.unique())]
-    return blocks + ([("v1", "all", det["v1"])] if "v1" in det else [])
+def _onsets(df: pd.DataFrame) -> str:
+    """Onset clock times of campaign rows, e.g. ``12:00 + 00:00``."""
+    return " + ".join(onset_label(o) for o in dict.fromkeys(df.onset_h))
 
 
-def detection_table(det: dict) -> pd.DataFrame:
-    """Per twin, onset, fault and method: rate, delays, false alarms (count, per 7 d, 95 % bound), cross-firing."""
+def _detection_blocks(det: dict, s: Settings) -> list[tuple[str, str, str, pd.DataFrame]]:
+    """(role, twin, onset label, campaign rows): v2 headline over all onsets and per onset, the
+    48 h leak-window sensitivity per onset, and the v1 comparison."""
+    blocks = []
+    for key, role in (("v2", "headline (36 h window)"),
+                      ("v2_leak_window", f"sensitivity: {REPORT.leak_window_h:g} h window, leak only")):
+        df = det[key]
+        if key == "v2":
+            blocks.append((role + ", all onsets", "v2", _onsets(df), df))
+        blocks += [(role + ", per onset", "v2", onset_label(o), df[df.onset_h == o]) for o in dict.fromkeys(df.onset_h)]
+    if "v1" in det:
+        v1 = det["v1"]
+        blocks.append((f"comparison: team's v1 model, {s.ablation_seeds} seed(s) x onsets {_onsets(v1)}", "v1",
+                       _onsets(v1), v1))
+    return blocks
+
+
+def detection_table(det: dict, s: Settings) -> pd.DataFrame:
+    """Per block (role, twin, onset), fault and method: detected count, rate, delays, capacity lost at
+    leak detection, false alarms (count, per 7 d, 95 % bound), cross-firing."""
     parts = []
-    for twin, onset, df in _detection_blocks(det):
+    for role, twin, onset, df in _detection_blocks(det, s):
         summ = evaluation.campaign_summary(df).reset_index()
         counts = {"rules": int(df.test_rule_episodes.iloc[0]), "iforest": int(df.test_if_episodes.iloc[0])}
         summ.insert(0, "onset", onset)
         summ.insert(0, "twin", twin)
-        summ.insert(0, "role", ("headline" if onset == "all" else "per onset (h after midnight of day 1)")
-                    if twin == "v2" else "comparison (team's v1 model)")
-        summ["detected_runs"] = [int(df[df.fault == f][f"{PRE[m]}_detected"].sum())
-                                 for f, m in zip(summ.fault, summ.method)]
+        summ.insert(0, "role", role)
+        summ.insert(5, "detected", [count_label(int(df[df.fault == f][f"{PRE[m]}_detected"].sum()),
+                                                int((df.fault == f).sum()))
+                                    for f, m in zip(summ.fault, summ.method)])
+        summ["leak_loss_at_detection_median_pct"] = [
+            100 * df[df.fault == f].leak_loss_at_detection.dropna().median()
+            if (f, m) == ("refrigerant_leak", "rules") and df[df.fault == f].rule_detected.any() else np.nan
+            for f, m in zip(summ.fault, summ.method)]
         summ["false_alarms_test"] = summ.method.map(counts)
         summ["test_days"] = float(df.test_days.iloc[0])
         summ["false_alarms_label"] = [fa_label(k, ub) for k, ub in zip(summ.false_alarms_test,
@@ -252,7 +310,7 @@ def detection_table(det: dict) -> pd.DataFrame:
                                    for f, m in zip(summ.fault, summ.method)]
         summ["false_alarms_pre_onset"] = [int(df[df.fault == f][f"{PRE[m]}_false_before"].sum())
                                           for f, m in zip(summ.fault, summ.method)]
-        summ["detection_window"] = f"{FAULTS.duration_h - FAULTS.onset_h:g} h after onset"
+        summ["detection_window"] = f"{df.window_h.iloc[0]:g} h after onset"
         summ["note"] = np.where(summ.method == "iforest",
                                 "held-out false alarms are in-sample (forest threshold set on that block)", "")
         parts.append(summ)
@@ -270,7 +328,8 @@ def safetime_table(st: dict) -> pd.DataFrame:
         role = []
         for target, lim in zip(t.target, t.limit_C):
             if twin == "v1":
-                role.append("comparison (team's v1 model, lumped room)")
+                role.append(f"comparison (team's v1 model, lumped room), {st['sw_v1'].offset_min.nunique()} cuts "
+                            "per case, same offsets as v2")
             elif target == "air":
                 role.append("legacy air estimate Mc (comparison)")
             elif ambient != "probe":
@@ -317,7 +376,9 @@ def validation_table(val: dict) -> pd.DataFrame:
     rooms = pd.DataFrame(dict(
         scale="room", item=r.check_id, quantity=r.quantity, value=r.twin_value, low=r.low, high=r.high,
         unit=r.unit, rmse_C=np.nan, r2=np.nan, pcm_model_rmse_C=np.nan, pcm_model_r2=np.nan,
-        verdict=r.verdict, citation=r.citation, note="twin value (config.RoomParams) vs published value"))
+        verdict=r.verdict, citation=r.citation, twin_v2_value=r.twin_v2_value, twin_v2_basis=r.twin_v2_basis,
+        note="value = team's v1 room parameters (config.RoomParams) vs published value; twin_v2_value = "
+             "headline v2 twin where it differs"))
     return pd.concat([bench, rooms], ignore_index=True)
 
 
@@ -372,16 +433,52 @@ def impact_table(imp: dict, ref_map: pd.DataFrame) -> pd.DataFrame:
                 "citation"]]
 
 
+def safetime_margins(st: dict, s: Settings) -> dict:
+    """Empirical forecast-error margins of the food forecast (``results/safetime_margins.json``).
+
+    ``{case: {"pcm_kg", limit_C: {margin_lo_min, margin_hi_min, coverage, n, covered}}}`` plus
+    ``description`` / ``source``. The margins are those ``evaluation.safetime_on_twin`` fitted on the
+    separate margin cuts (nothing refitted here); ``coverage`` / ``n`` are measured on the evaluation
+    sweep. The live band is ``[forecast - margin_lo_min, forecast + margin_hi_min]``.
+    """
+    prod = st["stats"].xs("product", level="target")
+    out: dict = {
+        "description": (f"Empirical margins of the food (product) safe-time forecast, v2 twin, ambient probe. "
+                        f"Band = [forecast - margin_lo_min, forecast + margin_hi_min] (minutes). Margins are the "
+                        f"{(1 + s.ecfg.margin_coverage) / 2:.2f} quantiles of the forecast errors on separate cuts "
+                        f"(seed block {s.ecfg.margin_seed}+, {len(s.offsets_min)} cut offsets per case), target "
+                        f"coverage {s.ecfg.margin_coverage:.2f}; coverage and n are measured on the evaluation cuts "
+                        f"(seed block {s.ecfg.safetime_seed}+). Coverage below target is reported, not refitted."),
+        "source": "scripts/run_all.py (evaluation.safetime_on_twin -> fit_margins, safetime_stats); "
+                  f"run mode {'quick' if s.quick else 'full'}",
+    }
+    for case in CASES:
+        entry: dict = {"pcm_kg": PCM.cases[case]}
+        for lim in (T8, T4):
+            r = prod.loc[(case, lim)]
+            n = int(r.n_valid)
+            entry[f"{lim:g}"] = dict(margin_lo_min=_num(r.margin_lo_min), margin_hi_min=_num(r.margin_hi_min),
+                                     coverage=_num(r.emp_band_coverage), n=n,
+                                     covered=covered_label(r.emp_band_coverage, n))
+        out[case] = entry
+    return out
+
+
 # =============== key numbers ===============
 def detection_numbers(k: KeyNumbers, det: dict, s: Settings) -> None:
     """Detection rate, delay, false alarms and cross-firing of the headline campaign."""
     df, summ = det["v2"], det["summary"]["v2"]
     how = f"evaluation.campaign_summary, v2, {s.n_seeds} seeds x {len(s.onsets_h)} onset(s), DETECTION_TWIN"
+    win = float(df.window_h.iloc[0])
     for f in FAULT_NAMES:
         r, i = summ.loc[(f, "rules")], summ.loc[(f, "iforest")]
         g = df[df.fault == f]
         k.put(f"detection_rate_rules_{f}", r.detection_rate, "fraction",
-              f"rules: share of {LABEL[f]} runs detected ({int(g.rule_detected.sum())} of {len(g)})",
+              f"rules: share of {LABEL[f]} runs detected within {win:g} h, onsets {_onsets(g)} pooled "
+              f"({count_label(int(g.rule_detected.sum()), len(g))}); quote with the per-onset rows",
+              src("detection", how))
+        k.put(f"detection_rules_{f}_label", count_label(int(g.rule_detected.sum()), len(g)), "detected/runs",
+              f"rules: {LABEL[f]} runs detected / runs within {win:g} h, onsets {_onsets(g)} pooled",
               src("detection", how))
         k.put(f"detection_runs_{f}", len(g), "runs", f"{LABEL[f]} fault runs in the campaign", src("detection", how))
         k.put(f"detection_delay_median_h_rules_{f}", r.median_delay_h, "h",
@@ -393,12 +490,29 @@ def detection_numbers(k: KeyNumbers, det: dict, s: Settings) -> None:
         if f != "door_open":
             k.put(f"false_door_open_runs_{f}", int(g.false_door_after.sum()), "runs",
                   f"{LABEL[f]} runs that also raised a false door_open alarm (of {len(g)})", src("detection", how))
-        if len(s.onsets_h) > 1:
-            for o, go in g.groupby("onset_h"):
-                k.put(f"detection_rate_rules_{f}_onset_{o:g}h", go.rule_detected.mean(), "fraction",
-                      f"rules: share of {LABEL[f]} runs detected within {FAULTS.duration_h - FAULTS.onset_h:g} h "
-                      f"when the fault starts {o:g} h after midnight of day 1 ({int(go.rule_detected.sum())} of "
-                      f"{len(go)})", src("detection", how))
+        for o, go in g.groupby("onset_h"):
+            k.put(f"detection_rate_rules_{f}_onset_{o:g}h", go.rule_detected.mean(), "fraction",
+                  f"rules: share of {LABEL[f]} runs detected within {win:g} h when the fault starts at "
+                  f"{onset_label(o)} ({count_label(int(go.rule_detected.sum()), len(go))})", src("detection", how))
+            k.put(f"detection_rules_{f}_onset_{o:g}h_label", count_label(int(go.rule_detected.sum()), len(go)),
+                  "detected/runs", f"rules: {LABEL[f]} runs detected / runs within {win:g} h, onset {onset_label(o)}",
+                  src("detection", how))
+    leak_note = ("the leak shows only in the hot afternoon: a leak starting at 00:00 is still inside the "
+                 "normal summer variability 36 h later")
+    for key, w in (("v2", win), ("v2_leak_window", REPORT.leak_window_h)):
+        g = det[key][det[key].fault == "refrigerant_leak"]
+        tag = "" if key == "v2" else f"_{w:g}h_window"
+        role = "headline window" if key == "v2" else "SENSITIVITY row (window lengthened; not the headline)"
+        k.put(f"leak_loss_at_detection_median_pct{tag}", 100 * g.leak_loss_at_detection.median(), "%",
+              f"refrigerant leak, {w:g} h {role}: median capacity lost (twin truth) when the rules first "
+              f"flag the leak, over the {int(g.rule_detected.sum())} detected runs", src("detection", how))
+        if key == "v2":
+            continue
+        for o, go in g.groupby("onset_h"):
+            k.put(f"detection_rules_refrigerant_leak_onset_{o:g}h{tag}_label",
+                  count_label(int(go.rule_detected.sum()), len(go)), "detected/runs",
+                  f"rules: leak runs detected within {w:g} h ({role}), onset {onset_label(o)}; {leak_note}",
+                  src("detection", f"evaluation.detection_campaign(window_h={w:g}, faults=[leak]), same seeds"))
     pre_n, pre_days = int(df.rule_false_before.sum()), float(df.pre_onset_days.sum())
     pre_ub = evaluation.rate_upper_95(pre_n, pre_days)
     k.put("false_alarms_rules_pre_onset", pre_n, "alarm episodes",
@@ -406,7 +520,7 @@ def detection_numbers(k: KeyNumbers, det: dict, s: Settings) -> None:
           src("detection", how))
     k.put("false_alarms_rules_pre_onset_ub95_per_7d", pre_ub, "per 7 days",
           "rules: 95 % upper bound of the false alarm rate before the fault onsets", src("detection", how))
-    k.put("false_alarms_rules_pre_onset_label", fa_label(pre_n, pre_ub), "text",
+    k.put("false_alarms_rules_pre_onset_label", fa_label(pre_n, pre_ub), "alarms",
           "rules: report wording of the pre-onset false alarms", src("detection", how))
     days = float(df.test_days.iloc[0])
     blk = f"fresh normal block, seeds {s.ecfg.test_seed}+, {s.ecfg.n_test} x {s.ecfg.test_h:g} h"
@@ -419,12 +533,13 @@ def detection_numbers(k: KeyNumbers, det: dict, s: Settings) -> None:
         k.put(f"false_alarms_{m}_test_ub95_per_7d", ub, "per 7 days",
               f"{METHOD[m]}: one-sided 95 % Poisson upper bound of the false alarm rate, {blk}",
               src("detection", "evaluation.rate_upper_95"))
-        k.put(f"false_alarms_{m}_test_label", fa_label(n, ub), "text", f"{METHOD[m]}: report wording of the count",
+        k.put(f"false_alarms_{m}_test_label", fa_label(n, ub), "alarms", f"{METHOD[m]}: report wording of the count",
               src("detection", how))
     k.put("false_alarms_test_days", days, "days", f"length of the {blk}", src("detection", how))
     first = summ.xs("rules", level="method").iloc[0]
     k.put("false_alarms_rules_holdout_per_7d", first.false_per_7d_holdout, "per 7 days",
-          "rules: false alarm rate on the held-out normal block (seeds 200, inspected while debugging)",
+          f"rules: false alarm rate on the held-out normal block (seeds {s.ecfg.holdout_seed}+, inspected while "
+          "debugging)",
           src("detection", how))
     k.put("false_alarms_iforest_holdout_insample_per_7d",
           summ.xs("iforest", level="method").false_per_7d_holdout_insample.iloc[0], "per 7 days",
@@ -433,7 +548,8 @@ def detection_numbers(k: KeyNumbers, det: dict, s: Settings) -> None:
     if "v1" in det:
         v1 = det["summary"]["v1"].xs("rules", level="method")
         k.put("detection_rate_rules_v1_mean", v1.detection_rate.mean(), "fraction",
-              f"team's v1 twin (comparison): rules detection rate over the 4 faults, {s.ablation_seeds} seed(s)",
+              f"team's v1 twin (comparison): rules detection rate over the 4 faults, {s.ablation_seeds} seed(s) "
+              f"x onsets {_onsets(det['v1'])}, n = {len(det['v1'])} runs",
               src("detection", "evaluation.campaign_summary, v1, thresholds calibrated on v1 normal runs"))
 
 
@@ -473,6 +589,13 @@ def safetime_numbers(k: KeyNumbers, st: dict, s: Settings) -> None:
         k.put(f"forecast_band_coverage_8C_{c}", p8.loc[c, "emp_band_coverage"], "fraction",
               f"{LABEL[c]}: share of true times inside the empirical band (margins fitted on separate cuts, "
               f"target {EVALUATION.margin_coverage:.2f})", src("safetime", how))
+        nv = int(p8.loc[c, "n_valid"])
+        covered = covered_label(p8.loc[c, "emp_band_coverage"], nv)
+        k.put(f"forecast_band_8C_{c}_summary",
+              f"band covers {covered} (target {EVALUATION.margin_coverage:.2f}); worst optimistic error "
+              f"{p8.loc[c, 'worst_optimistic_min']:.1f} min", "text",
+              f"{LABEL[c]}: empirical band coverage of the true food time to 8 C (count) and the largest "
+              "optimistic forecast error; margins not refitted", src("safetime", how))
         k.put(f"forecast_margin_lo_8C_{c}_min", p8.loc[c, "margin_lo_min"], "min",
               f"{LABEL[c]}: lower margin of the empirical band (forecast - margin)", src("safetime", how))
         k.put(f"forecast_bias_4C_{c}_min", p4.loc[c, "bias_min"], "min",
@@ -522,11 +645,16 @@ def validation_numbers(k: KeyNumbers, val: dict) -> None:
           src("validation", how))
     k.put("bench_pcm_first_order_rmse_same_curves_max_C", pc.rmse_C.max(), "C",
           "first-order fit on those same PCM curves: largest RMSE (the PCM model fits better)", src("validation", how))
-    v = val["rooms"].verdict.value_counts()
-    for verdict, nv in v.items():
+    rooms = val["rooms"]
+    how = "validation.room_checks vs data/literature/walkin_ranges.csv"
+    for verdict, nv in rooms.verdict.value_counts().items():
         k.put(f"room_checks_{verdict.replace(' ', '_')}", int(nv), "checks",
-              f"room-scale checks of the twin vs published values with verdict '{verdict}'",
-              src("validation", "validation.room_checks vs data/literature/walkin_ranges.csv"))
+              f"room-scale checks of the team's v1 room parameters vs published values with verdict '{verdict}'",
+              src("validation", how))
+    for _, r in rooms[np.isfinite(rooms.twin_v2_value)].iterrows():
+        k.put(f"room_check_{r.check_id}_v2_value", r.twin_v2_value, r.unit,
+              f"headline v2 twin value for '{r.quantity}' (published {r.low:g}-{r.high:g} {r.unit}, "
+              f"{r.citation}); {r.twin_v2_basis}", src("validation", how))
 
 
 def restart_numbers(k: KeyNumbers, rs: dict) -> None:
@@ -573,7 +701,10 @@ def impact_numbers(k: KeyNumbers, imp: dict) -> None:
         for q, unit, key in (("cost saved", "TND/year", "cost_saved_TND_per_year"),
                              ("CO2 avoided", "kg CO2/year", "co2_avoided_kg_per_year"),
                              ("payback", "months", "payback_months")):
-            k.put(f"impact_{tag}_{key}", t[(scen, q)], unit, f"{scen}: {q}{bound}", src("impact", how))
+            note = bound
+            if scen == impact.TWIN and q == "payback":
+                note = " (LOWER bound: the saving is an upper bound, so the payback is at least this long)"
+            k.put(f"impact_{tag}_{key}", t[(scen, q)], unit, f"{scen}: {q}{note}", src("impact", how))
             k.put(f"impact_{tag}_{key}_low", sens.low[(scen, q)], unit,
                   f"{scen}: {q}, low end of the tariff / CO2-factor range", src("impact", how))
             k.put(f"impact_{tag}_{key}_high", sens.high[(scen, q)], unit,
@@ -617,13 +748,16 @@ def key_numbers(det: dict, st: dict, val: dict, rs: dict, imp: dict, abl: pd.Dat
 
 
 #: (label, key, format) of the printed / CSV key-results table (all values from key_numbers.json).
+#: ``LEAK_ROWS`` expands to one row per leak onset and window found in the key numbers.
+LEAK_ROWS = "leak rows"
 KEY_ROWS = (
-    ("Fouled condenser detected (rules)", "detection_rate_rules_fouled_condenser", "{:.2f}"),
-    ("Refrigerant leak detected (rules)", "detection_rate_rules_refrigerant_leak", "{:.2f}"),
-    ("Door open detected (rules)", "detection_rate_rules_door_open", "{:.2f}"),
-    ("Power cut detected (rules)", "detection_rate_rules_power_cut", "{:.2f}"),
+    ("Fouled condenser detected (rules, 36 h, all onsets)", "detection_rules_fouled_condenser_label", "{}"),
+    LEAK_ROWS,
+    ("Door open detected (rules, all onsets)", "detection_rules_door_open_label", "{}"),
+    ("Power cut detected (rules, all onsets)", "detection_rules_power_cut_label", "{}"),
     ("Median delay, fouled condenser", "detection_delay_median_h_rules_fouled_condenser", "{:.1f}"),
-    ("Median delay, refrigerant leak", "detection_delay_median_h_rules_refrigerant_leak", "{:.1f}"),
+    ("Median delay, refrigerant leak (detected runs)", "detection_delay_median_h_rules_refrigerant_leak", "{:.1f}"),
+    ("Capacity lost when the leak is flagged (median)", "leak_loss_at_detection_median_pct", "{:.0f}"),
     ("Median delay, door open", "detection_delay_median_h_rules_door_open", "{:.2f}"),
     ("Median delay, power cut", "detection_delay_median_h_rules_power_cut", "{:.2f}"),
     ("False alarms, rules, fresh normal block", "false_alarms_rules_test_label", "{}"),
@@ -635,28 +769,43 @@ KEY_ROWS = (
     ("PCM gain to 8 C, 6 kg ice", "pcm_gain_8C_pcm_6kg_min", "{:.0f}"),
     ("Food forecast bias to 8 C, no ice", "forecast_bias_8C_no_pcm_min", "{:+.1f}"),
     ("Food forecast bias to 8 C, 6 kg ice", "forecast_bias_8C_pcm_6kg_min", "{:+.1f}"),
-    ("Band coverage to 8 C, no ice", "forecast_band_coverage_8C_no_pcm", "{:.2f}"),
-    ("Band coverage to 8 C, 6 kg ice", "forecast_band_coverage_8C_pcm_6kg", "{:.2f}"),
+    ("Food forecast band to 8 C, no ice", "forecast_band_8C_no_pcm_summary", "{}"),
+    ("Food forecast band to 8 C, 6 kg ice", "forecast_band_8C_pcm_6kg_summary", "{}"),
     ("Forecast bias without ambient probe, no ice", "fallback_ambient_bias_8C_no_pcm_min", "{:+.1f}"),
     ("Restart peak, simultaneous", "restart_peak_simultaneous_A", "{:.1f}"),
     ("Restart peak, staggered", "restart_peak_staggered_A", "{:.1f}"),
     ("Later peak, staggered restart + staggered defrost", "restart_peak_later_staggered_defrost_A", "{:.1f}"),
     ("Payback, poster unit (ASSUMPTIONS)", "impact_poster_unit_payback_months", "{:.1f}"),
-    ("Payback, twin room (upper-bound saving)", "impact_twin_room_payback_months", "{:.1f}"),
+    ("Payback, twin room (saving is an upper bound)", "impact_twin_room_payback_months", ">= {:.1f}"),
     ("Break-even stock value per cut", "break_even_stock_value_TND", "{:.0f}"),
     ("First-order fit RMSE on literature curves (min)", "bench_fit_rmse_min_C", "{:.2f}"),
     ("First-order fit RMSE on literature curves (max)", "bench_fit_rmse_max_C", "{:.2f}"),
 )
 
 
+def _leak_rows(k: KeyNumbers) -> list[tuple[str, str, str]]:
+    """One key-table row per leak onset (headline 36 h window, then the sensitivity window)."""
+    prefix = "detection_rules_refrigerant_leak_onset_"
+    rows = []
+    for key in k:
+        if key.startswith(prefix) and key.endswith("_label"):
+            parts = key.removeprefix(prefix).removesuffix("_label").split("_")
+            window = (f"{parts[1][:-1]} h window, SENSITIVITY" if len(parts) > 2
+                      else f"{FAULTS.duration_h - FAULTS.onset_h:g} h")
+            rows.append((f"Refrigerant leak detected (rules, {window}, onset {onset_label(float(parts[0][:-1]))})",
+                         key, "{}"))
+    return rows
+
+
 def key_results_table(k: KeyNumbers) -> pd.DataFrame:
     """Headline table: label, formatted value, unit, description and source (all from ``k``)."""
     rows = []
-    for label, key, fmt in KEY_ROWS:
-        e = k[key]
-        value = "n/a" if e["value"] is None else fmt.format(e["value"])
-        rows.append(dict(quantity=label, value=value, unit=e["unit"], key=key, description=e["description"],
-                         source=e["source"]))
+    for row in KEY_ROWS:
+        for label, key, fmt in (_leak_rows(k) if row == LEAK_ROWS else [row]):
+            e = k[key]
+            value = "n/a" if e["value"] is None else fmt.format(e["value"])
+            rows.append(dict(quantity=label, value=value, unit=e["unit"], key=key, description=e["description"],
+                             source=e["source"]))
     return pd.DataFrame(rows)
 
 
@@ -694,7 +843,8 @@ def fig1_asis_tobe(out: Path) -> Path:
     ax.text(0, 5.95, "AS-IS: no monitoring, the owner finds out too late", fontweight="bold", color=warn, va="top")
     _flow(ax, 3.95, 1.2, (("Cold room\nnot monitored", grey), ("Paper log\nby hand", grey),
                           ("Fault or\npower cut", grey), ("Found hours\nlater:\nfood lost", warn)), grey)
-    ax.text(0, 3.45, "TO-BE: Cold-Room Guardian warns within minutes", fontweight="bold", color=blue, va="top")
+    ax.text(0, 3.45, "TO-BE: alerts within minutes (door, cut) to hours (slow faults)", fontweight="bold",
+            color=blue, va="top")
     xs = _flow(ax, 1.35, 1.55, (("ESP32 +\n4 DS18B20,\ndoor, current,\nmains", blue), ("MQTT", blue),
                                 ("Analytics:\nfaults +\nfood safe\ntime", blue),
                                 ("Dashboard\n+ Telegram\nalert", blue), ("Owner acts\nin minutes", green)), blue)
@@ -787,12 +937,15 @@ def fig3_fault_scenarios(out: Path, frames: Mapping[str, pd.DataFrame]) -> Path:
             if name == "power_cut":
                 a.plot(hours(f)[sel], f.T_prod_true[sel], color=OKABE_ITO[6], lw=1.8, label="food")
                 a.axhline(T8, color="#999999", ls=":", lw=1.2)
+                a.text(hi, T8, "8 °C ", ha="right", va="bottom", fontsize=REPORT.font_size - 2, color="#555555")
             a.set_xlim(lo, hi)
         a.axvline(0, color="#999999", ls="--", lw=1.0)
         a.set_title(LABEL[name], loc="left")
         a.set_ylabel(ylabel)
         a.set_xlabel("hours after onset")
-        a.legend(loc="upper left", fontsize=REPORT.font_size - 3)
+        y0, y1 = a.get_ylim()
+        a.set_ylim(y0, y1 + 0.55 * (y1 - y0))           # headroom so the legend never covers the data
+        a.legend(loc="upper left", fontsize=REPORT.font_size - 2, ncols=2 if win else 1)
     fig.suptitle("Each fault changes a different logged signal (v2 twin, one run each)", x=0.01, ha="left",
                  fontsize=REPORT.font_size)
     fig.tight_layout()
@@ -809,13 +962,14 @@ def fig4_detection_campaign(out: Path, det: dict, k: KeyNumbers) -> Path:
         bars = a.bar(x + (j - 0.5) * 0.38, rate, 0.38, color=col, label=METHOD[m])
         for bar, f in zip(bars, FAULT_NAMES):
             g = df[df.fault == f]
-            a.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.02, f"{int(g[f'{pre}_detected'].sum())}/"
-                   f"{len(g)}", ha="center", va="bottom", fontsize=REPORT.font_size - 3, rotation=90)
+            a.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.02,
+                   count_label(int(g[f"{pre}_detected"].sum()), len(g)), ha="center", va="bottom",
+                   fontsize=REPORT.font_size - 2, rotation=90)
     a.set_xticks(x, [SHORT[f] for f in FAULT_NAMES], fontsize=REPORT.font_size - 2)
     a.set_ylim(0, 1.6)
     a.set_yticks(np.linspace(0, 1, 6))
     a.set_ylabel("detection rate (fraction of runs)")
-    a.legend(loc="upper center", ncols=2, fontsize=REPORT.font_size - 3)
+    a.legend(loc="upper center", ncols=2, fontsize=REPORT.font_size - 2)
     a.set_title("detection rate", loc="left")
     rng = np.random.default_rng(0)
     for i, f in enumerate(FAULT_NAMES):
@@ -828,14 +982,18 @@ def fig4_detection_campaign(out: Path, det: dict, k: KeyNumbers) -> Path:
     b.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     b.set_ylabel("delay after onset (h, log)")
     b.set_title("rule delay (bar = median)", loc="left")
-    others = min(k[f"detection_rate_rules_{f}"]["value"] for f in FAULT_NAMES if f != "refrigerant_leak")
-    prefix = "detection_rate_rules_refrigerant_leak_onset_"
-    per_onset = [(key.removeprefix(prefix), v["value"]) for key, v in k.items() if key.startswith(prefix)]
-    lines = [f"Rules find the leak in {k['detection_rate_rules_refrigerant_leak']['value']:.0%} of runs within "
-             f"{FAULTS.duration_h - FAULTS.onset_h:g} h, the other faults in {others:.0%}"]
-    if per_onset:
-        lines.append("leak: " + ", ".join(f"{v:.0%} if it starts at {int(float(o[:-1])) % 24:02d}:00"
-                                          for o, v in per_onset))
+    win = f"{FAULTS.duration_h - FAULTS.onset_h:g} h"
+    others = ", ".join(f"{SHORT[f].replace(chr(10), ' ')} {k[f'detection_rules_{f}_label']['value']}"
+                       for f in FAULT_NAMES if f != "refrigerant_leak")
+    prefix = "detection_rules_refrigerant_leak_onset_"
+    leak = [(key.removeprefix(prefix).removesuffix("_label"), v["value"]) for key, v in k.items()
+            if key.startswith(prefix) and key.endswith("_label")]
+    head = [f"{v} starting {onset_label(float(o[:-1]))}" for o, v in leak if "window" not in o]
+    sens = [f"{v} ({onset_label(float(o.split('_')[0][:-1]))})" for o, v in leak if "window" in o]
+    lines = [f"Rules within {win} of onset: {others}",
+             f"leak {', '.join(head)} (it shows only in the hot afternoon)"]
+    if sens:
+        lines.append(f"leak within {REPORT.leak_window_h:g} h (sensitivity): {', '.join(sens)}")
     lines.append(f"False alarms in {k['false_alarms_test_days']['value']:.0f} new normal days: "
                  f"{k['false_alarms_rules_test_label']['value']}")
     fig.suptitle("\n".join(lines), x=0.01, ha="left", fontsize=REPORT.font_size)
@@ -894,13 +1052,14 @@ def fig6_safetime_vs_truth(out: Path, st: dict, k: KeyNumbers) -> Path:
         ax_.set_ylim(lim)
         ax_.set_xlabel("true time (min)")
     a.set_ylabel("forecast (min)")
-    a.legend(loc="upper left", fontsize=REPORT.font_size - 3)
+    a.legend(loc="lower right", fontsize=REPORT.font_size - 2)
     a.set_title("food to 8 °C (bars = band)", loc="left", fontsize=REPORT.font_size - 1)
     b.set_title("air to 8 °C, legacy Mc", loc="left", fontsize=REPORT.font_size - 1)
     biases = [k[f"forecast_bias_8C_{c}_min"]["value"] for c in CASES]
     fbias = [k[f"fallback_ambient_bias_8C_{c}_min"]["value"] for c in CASES]
     fig.suptitle(f"Food forecast bias {min(biases):+.0f} to {max(biases):+.0f} min with the ambient probe,\n"
-                 f"{min(fbias):+.0f} to {max(fbias):+.0f} min without it (+ = optimistic)", x=0.01, ha="left",
+                 f"{min(fbias):+.0f} to {max(fbias):+.0f} min without it (+ = optimistic)\n"
+                 f"{LABEL[CASES[-1]]}: {k[f'forecast_band_8C_{CASES[-1]}_summary']['value']}", x=0.01, ha="left",
                  fontsize=REPORT.font_size)
     fig.tight_layout()
     return plotstyle.save(fig, out / "fig6_safetime_vs_truth.png")
@@ -928,7 +1087,7 @@ def fig7_literature_validation(out: Path, val: dict, k: KeyNumbers) -> Path:
                    color=col, lw=1.8, label=f"{name}: room + PCM, RMSE {row.pcm_rmse_C:.2f} °C")
     a.set_xlabel("time after power-off (h)")
     a.set_ylabel("cabinet air (°C)")
-    a.legend(loc="lower right", fontsize=REPORT.font_size - 3)
+    a.legend(loc="lower right", fontsize=REPORT.font_size - 2)
     cid0 = REPORT.fig7_curves[0]
     a.set_title(f"{ds[ds.curve_id == cid0].volume.iloc[0]} cabinet after power-off, {bench.loc[cid0, 'citation']}",
                 loc="left", fontsize=REPORT.font_size - 1)
@@ -942,19 +1101,28 @@ def fig7_literature_validation(out: Path, val: dict, k: KeyNumbers) -> Path:
         if lo == hi:
             b.plot([1, 1], [yi, yi], "|", color="#999999", ms=12, mew=2)
         b.plot([v / md], [yi], "o", color=OKABE_ITO[2] if ok else OKABE_ITO[3], ms=7)
+    for yi, v2, md in zip(y, r.twin_v2_value, mid):
+        if np.isfinite(v2):
+            b.plot([v2 / md], [yi], "D", mfc="none", mec="black", ms=7, mew=1.4)
     b.set_xscale("log")
+    ratios = np.concatenate([r.twin_value / mid, r.low / mid, r.high / mid])
+    b.set_xlim(np.nanmin(ratios) / 10, np.nanmax(ratios) * 1.4)     # room on the left for the legend
     b.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     b.set_yticks(y, [f"{ROOM_CHECK_LABEL.get(c, c)} {ref}" for c, ref in zip(r.check_id, r.final_ref)],
                  fontsize=REPORT.font_size - 2)
-    b.set_xlabel("twin value / published value (log scale)")
+    b.set_xlabel("twin value / geometric middle of the published range (log)")
     b.axvline(1, color="#999999", lw=0.8, ls=":")
     b.legend(handles=[plt.Line2D([], [], marker="o", ls="", color=OKABE_ITO[2], label="twin within / comparable"),
                       plt.Line2D([], [], marker="o", ls="", color=OKABE_ITO[3], label="twin outside"),
+                      plt.Line2D([], [], marker="D", ls="", mfc="none", mec="black", label="v2 twin (headline)"),
                       Patch(color="#999999", alpha=0.6, label="published range")],
-             loc="upper right", fontsize=REPORT.font_size - 3)
+             loc="lower left", fontsize=REPORT.font_size - 2)
     n_ok = int(r.verdict.isin(GOOD).sum())
-    b.set_title(f"room scale: twin within or comparable for {n_ok} of {len(r)} published values", loc="left",
-                fontsize=REPORT.font_size - 1)
+    b.set_title(f"room scale (team's v1 room parameters): {n_ok} of {len(r)} within or comparable",
+                loc="left", fontsize=REPORT.font_size - 1)
+    refs = ",".join(dict.fromkeys(ref for f in r.final_ref for ref in validation.split_refs(f)))
+    bottom.supxlabel(textwrap.fill("Sources: " + cite_refs(refs, val["ref_map"]), 95), x=0.01, ha="left",
+                     fontsize=REPORT.font_size - 2)
     fig.suptitle(f"First-order model fits {k['bench_curves_fitted']['value']} published warming curves:\n"
                  f"RMSE {k['bench_fit_rmse_nopcm_min_C']['value']:.2f}-{k['bench_fit_rmse_nopcm_max_C']['value']:.2f}"
                  f" °C without PCM, up to {k['bench_fit_rmse_max_C']['value']:.2f} °C with PCM",
@@ -987,22 +1155,26 @@ def fig8_staggered_restart(out: Path, rs: dict, k: KeyNumbers, cfg: ReportConfig
                 f"{k['restart_peak_later_staggered_A']['value']:.0f} A; with defrost offsets "
                 f"{k['restart_peak_later_staggered_defrost_A']['value']:.0f} A", loc="left",
                 fontsize=REPORT.font_size - 1)
-    fig.suptitle(f"Staggering {k['restart_rooms']['value']} compressor restarts by {RESTART.delay_s:.0f} s cuts the "
-                 f"peak by {k['restart_peak_reduction_pct']['value']:.0f} %", x=0.01, ha="left",
-                 fontsize=REPORT.font_size)
+    worst = max(k["restart_peak_staggered_defrost_A"]["value"], k["restart_peak_later_staggered_defrost_A"]["value"])
+    fig.suptitle(f"Staggered restart + staggered defrosts keep the peak ≤{worst:.1f} A\n"
+                 f"(vs {k['restart_peak_simultaneous_A']['value']:.0f} A; {k['restart_rooms']['value']} rooms, "
+                 f"starts {RESTART.delay_s:.0f} s apart)", x=0.01, ha="left", fontsize=REPORT.font_size)
     fig.tight_layout()
     return plotstyle.save(fig, out / "fig8_staggered_restart.png")
 
 
 def fig9_impact(out: Path, imp: dict, k: KeyNumbers) -> Path:
-    """Cost saved and payback for both scenarios, with the tariff range; twin room = upper bound."""
+    """Cost saved and payback for both scenarios, with the tariff range. The twin-room saving is an
+    upper bound, so its payback is a lower bound (shown as >=)."""
     fig, (a, b) = _fig(1, 2, h=4.2)
-    scen = (("poster_unit", "poster unit\n(ASSUMPTIONS)", OKABE_ITO[1], ""),
-            ("twin_room", "twin room\n(upper bound)", OKABE_ITO[0], "//"))
-    for ax_, key, ylabel in ((a, "cost_saved_TND_per_year", "cost saved (TND / year)"),
-                             (b, "payback_months", "payback (months)")):
+    scen = (("poster_unit", OKABE_ITO[1], ""), ("twin_room", OKABE_ITO[0], "//"))
+    for ax_, key, ylabel, ticks, prefix in (
+            (a, "cost_saved_TND_per_year", "cost saved (TND / year)",
+             ("poster unit\n(ASSUMPTIONS)", "twin room\n(upper bound)"), ("", "≤")),
+            (b, "payback_months", "payback (months)",
+             ("poster unit\n(ASSUMPTIONS)", "twin room\n(lower bound)"), ("", "≥"))):
         bars = []
-        for i, (tag, label, col, hatch) in enumerate(scen):
+        for i, (tag, col, hatch) in enumerate(scen):
             v = k[f"impact_{tag}_{key}"]["value"]
             lo, hi = k[f"impact_{tag}_{key}_low"]["value"], k[f"impact_{tag}_{key}_high"]["value"]
             ax_.bar(i, v, 0.6, color=col, hatch=hatch, ec="white")
@@ -1010,18 +1182,19 @@ def fig9_impact(out: Path, imp: dict, k: KeyNumbers) -> Path:
             bars.append((v, max(lo, hi)))
         top = max(hi for _, hi in bars) * 1.2
         for i, (v, hi) in enumerate(bars):
-            ax_.text(i, hi + 0.03 * top, f"{v:.0f}" if v >= 10 else f"{v:.1f}", ha="center", va="bottom")
-        ax_.set_xticks([0, 1], [s[1] for s in scen], fontsize=REPORT.font_size - 2)
+            ax_.text(i, hi + 0.03 * top, prefix[i] + (f"{v:.0f}" if v >= 10 else f"{v:.1f}"), ha="center",
+                     va="bottom")
+        ax_.set_xticks([0, 1], ticks, fontsize=REPORT.font_size - 2)
         ax_.set_ylabel(ylabel)
         ax_.set_ylim(0, top)
     sens = imp["sens"]
     days = sens[(sens.scenario == impact.TWIN) & sens.quantity.str.startswith("payback, fouling unnoticed")]
     a.set_title("whiskers: STEG tariff range", loc="left", fontsize=REPORT.font_size - 2)
     b.set_title(f"twin room, fouling unnoticed\n{' / '.join(q.split()[-2] for q in days.quantity)} days: "
-                f"{' / '.join(f'{v:.0f}' for v in days.low)} months", loc="left", fontsize=REPORT.font_size - 2)
+                f"{' / '.join(f'≥{v:.0f}' for v in days.low)} months", loc="left", fontsize=REPORT.font_size - 2)
     be = k["break_even_stock_value_TND"]["value"]
-    fig.suptitle(f"Payback {k['impact_poster_unit_payback_months']['value']:.1f} months (poster assumptions) to "
-                 f"{k['impact_twin_room_payback_months']['value']:.0f} months (twin room, upper bound);\n"
+    fig.suptitle(f"Payback {k['impact_poster_unit_payback_months']['value']:.1f} months (poster assumptions) vs "
+                 f"≥{k['impact_twin_room_payback_months']['value']:.0f} months (twin room);\n"
                  f"one avoided loss of stock worth ≥{be:.0f} TND also pays for the device", x=0.01, ha="left",
                  fontsize=REPORT.font_size)
     fig.tight_layout()
@@ -1058,6 +1231,7 @@ def run(results: Path, generated: Path, quick: bool) -> KeyNumbers:
     st = safetime_study(s)
     lap("safe-time sweeps and PCM")
     val = validation_study()
+    add_v2_room_values(val, frames, st)
     lap("literature validation")
     rs = restart_study()
     lap("restart")
@@ -1071,7 +1245,7 @@ def run(results: Path, generated: Path, quick: bool) -> KeyNumbers:
     ref_map = val["ref_map"]
     key = key_results_table(k)
     write_table(key, results, "key_results")
-    write_table(detection_table(det), results, "detection")
+    write_table(detection_table(det, s), results, "detection")
     write_table(safetime_table(st), results, "safetime")
     write_table(pcm_table(st), results, "pcm")
     write_table(validation_table(val), results, "validation")
@@ -1079,8 +1253,8 @@ def run(results: Path, generated: Path, quick: bool) -> KeyNumbers:
     write_table(impact_table(imp, ref_map), results, "impact")
     write_table(abl.reset_index().assign(
         note="each variant calibrated on its own normal runs; v1 = team's model (comparison)"), results, "ablation")
-    (results / "key_numbers.json").write_text(json.dumps(k, indent=1, ensure_ascii=False) + "\n", encoding="utf-8",
-                                              newline="\n")
+    write_json(k, results / "key_numbers.json")
+    write_json(safetime_margins(st, s), results / "safetime_margins.json")
     lap("tables")
 
     fig1_asis_tobe(results)

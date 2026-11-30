@@ -14,7 +14,7 @@ staggered,max air temperature,16.1673,C,"v2 twin, coldroom.restart.restart_summa
 simultaneous,restore demand ratio (first hour / before cut),2.06261,-,"v2 twin, coldroom.restart.restart_summary; published range 1.41-3.43 (residential, plausibility check only): Bu et al. 2019 [25]"
 input,rooms on the same supply,4,-,ASSUMPTION: small food SME (config.RestartParams)
 input,delay between compressor starts,60,s,ASSUMPTION (config.RestartParams)
-input,inrush factor LRA / running current,6.7,-,midpoint of 5.9-7.5: Danfoss NPY12RAa datasheet [23]; Danfoss NPT14RA datasheet [24]
+input,inrush factor LRA / running current,6.7,-,midpoint of 5.9-7.5: Danfoss NPY12RAa datasheet n.d. [23]; Danfoss NPT14RA datasheet n.d. [24]
 input,inrush duration,0.5,s,ASSUMPTION (config.RestartParams)
 input,running current per compressor at restart,2.3894,A,v2 twin COP model
 input,cut length before the restart,3,h,config.RestartParams

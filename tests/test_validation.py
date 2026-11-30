@@ -117,6 +117,7 @@ def test_every_ref_resolves_to_ref_map(ds: pd.DataFrame, bench: pd.DataFrame) ->
     for ref, final in zip(ranges.ref, ranges.final_ref):
         assert validation.to_final_ref(ref, ref_map, "research_ref") == final
     assert validation.cite("[43]", ref_map) == "Kiran-Yildirim 2022 [43]"
+    assert validation.cite("[27]", ref_map) == "STEG n.d. [27]"            # unknown year: no date
 
 
 def test_room_checks(ds: pd.DataFrame) -> None:

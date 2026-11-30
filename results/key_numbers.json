@@ -8,7 +8,13 @@
  "detection_rate_rules_fouled_condenser": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of fouled condenser runs detected (40 of 40)",
+  "description": "rules: share of fouled condenser runs detected within 36 h, onsets 12:00 + 00:00 pooled (40/40); quote with the per-onset rows",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_fouled_condenser_label": {
+  "value": "40/40",
+  "unit": "detected/runs",
+  "description": "rules: fouled condenser runs detected / runs within 36 h, onsets 12:00 + 00:00 pooled",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_runs_fouled_condenser": {
@@ -44,19 +50,37 @@
  "detection_rate_rules_fouled_condenser_onset_12h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts at 12:00 (20/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_fouled_condenser_onset_12h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: fouled condenser runs detected / runs within 36 h, onset 12:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_fouled_condenser_onset_24h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts at 00:00 (20/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_fouled_condenser_onset_24h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: fouled condenser runs detected / runs within 36 h, onset 00:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_refrigerant_leak": {
   "value": 0.475,
   "unit": "fraction",
-  "description": "rules: share of refrigerant leak runs detected (19 of 40)",
+  "description": "rules: share of refrigerant leak runs detected within 36 h, onsets 12:00 + 00:00 pooled (19/40); quote with the per-onset rows",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_refrigerant_leak_label": {
+  "value": "19/40",
+  "unit": "detected/runs",
+  "description": "rules: refrigerant leak runs detected / runs within 36 h, onsets 12:00 + 00:00 pooled",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_runs_refrigerant_leak": {
@@ -92,19 +116,37 @@
  "detection_rate_rules_refrigerant_leak_onset_12h": {
   "value": 0.95,
   "unit": "fraction",
-  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts 12 h after midnight of day 1 (19 of 20)",
+  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts at 12:00 (19/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_refrigerant_leak_onset_12h_label": {
+  "value": "19/20",
+  "unit": "detected/runs",
+  "description": "rules: refrigerant leak runs detected / runs within 36 h, onset 12:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_refrigerant_leak_onset_24h": {
   "value": 0.0,
   "unit": "fraction",
-  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts 24 h after midnight of day 1 (0 of 20)",
+  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts at 00:00 (0/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_refrigerant_leak_onset_24h_label": {
+  "value": "0/20",
+  "unit": "detected/runs",
+  "description": "rules: refrigerant leak runs detected / runs within 36 h, onset 00:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_door_open": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of door open runs detected (40 of 40)",
+  "description": "rules: share of door open runs detected within 36 h, onsets 12:00 + 00:00 pooled (40/40); quote with the per-onset rows",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_door_open_label": {
+  "value": "40/40",
+  "unit": "detected/runs",
+  "description": "rules: door open runs detected / runs within 36 h, onsets 12:00 + 00:00 pooled",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_runs_door_open": {
@@ -134,19 +176,37 @@
  "detection_rate_rules_door_open_onset_12h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of door open runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of door open runs detected within 36 h when the fault starts at 12:00 (20/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_door_open_onset_12h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: door open runs detected / runs within 36 h, onset 12:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_door_open_onset_24h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of door open runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of door open runs detected within 36 h when the fault starts at 00:00 (20/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_door_open_onset_24h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: door open runs detected / runs within 36 h, onset 00:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_power_cut": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of power cut runs detected (40 of 40)",
+  "description": "rules: share of power cut runs detected within 36 h, onsets 12:00 + 00:00 pooled (40/40); quote with the per-onset rows",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_power_cut_label": {
+  "value": "40/40",
+  "unit": "detected/runs",
+  "description": "rules: power cut runs detected / runs within 36 h, onsets 12:00 + 00:00 pooled",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_runs_power_cut": {
@@ -182,14 +242,50 @@
  "detection_rate_rules_power_cut_onset_12h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of power cut runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of power cut runs detected within 36 h when the fault starts at 12:00 (20/20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_power_cut_onset_12h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: power cut runs detected / runs within 36 h, onset 12:00",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "detection_rate_rules_power_cut_onset_24h": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "rules: share of power cut runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "description": "rules: share of power cut runs detected within 36 h when the fault starts at 00:00 (20/20)",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_power_cut_onset_24h_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: power cut runs detected / runs within 36 h, onset 00:00",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "leak_loss_at_detection_median_pct": {
+  "value": 17.9417,
+  "unit": "%",
+  "description": "refrigerant leak, 36 h headline window: median capacity lost (twin truth) when the rules first flag the leak, over the 19 detected runs",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "leak_loss_at_detection_median_pct_48h_window": {
+  "value": 22.9917,
+  "unit": "%",
+  "description": "refrigerant leak, 48 h SENSITIVITY row (window lengthened; not the headline): median capacity lost (twin truth) when the rules first flag the leak, over the 39 detected runs",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rules_refrigerant_leak_onset_12h_48h_window_label": {
+  "value": "19/20",
+  "unit": "detected/runs",
+  "description": "rules: leak runs detected within 48 h (SENSITIVITY row (window lengthened; not the headline)), onset 12:00; the leak shows only in the hot afternoon: a leak starting at 00:00 is still inside the normal summer variability 36 h later",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.detection_campaign(window_h=48, faults=[leak]), same seeds)"
+ },
+ "detection_rules_refrigerant_leak_onset_24h_48h_window_label": {
+  "value": "20/20",
+  "unit": "detected/runs",
+  "description": "rules: leak runs detected within 48 h (SENSITIVITY row (window lengthened; not the headline)), onset 00:00; the leak shows only in the hot afternoon: a leak starting at 00:00 is still inside the normal summer variability 36 h later",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.detection_campaign(window_h=48, faults=[leak]), same seeds)"
  },
  "false_alarms_rules_pre_onset": {
   "value": 1,
@@ -205,7 +301,7 @@
  },
  "false_alarms_rules_pre_onset_label": {
   "value": "1 (≤0.28 / 7 d)",
-  "unit": "text",
+  "unit": "alarms",
   "description": "rules: report wording of the pre-onset false alarms",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
@@ -229,7 +325,7 @@
  },
  "false_alarms_rules_test_label": {
   "value": "0 (≤0.30 / 7 d)",
-  "unit": "text",
+  "unit": "alarms",
   "description": "rules: report wording of the count",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
@@ -253,7 +349,7 @@
  },
  "false_alarms_iforest_test_label": {
   "value": "0 (≤0.30 / 7 d)",
-  "unit": "text",
+  "unit": "alarms",
   "description": "Isolation Forest: report wording of the count",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
@@ -266,7 +362,7 @@
  "false_alarms_rules_holdout_per_7d": {
   "value": 0.0,
   "unit": "per 7 days",
-  "description": "rules: false alarm rate on the held-out normal block (seeds 200, inspected while debugging)",
+  "description": "rules: false alarm rate on the held-out normal block (seeds 200+, inspected while debugging)",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
  },
  "false_alarms_iforest_holdout_insample_per_7d": {
@@ -278,7 +374,7 @@
  "detection_rate_rules_v1_mean": {
   "value": 1.0,
   "unit": "fraction",
-  "description": "team's v1 twin (comparison): rules detection rate over the 4 faults, 3 seed(s)",
+  "description": "team's v1 twin (comparison): rules detection rate over the 4 faults, 3 seed(s) x onsets 12:00 + 00:00, n = 24 runs",
   "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v1, thresholds calibrated on v1 normal runs)"
  },
  "food_safe_time_8C_no_pcm_min": {
@@ -321,6 +417,12 @@
   "value": 0.9375,
   "unit": "fraction",
   "description": "no ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_band_8C_no_pcm_summary": {
+  "value": "band covers 15/16 (target 0.90); worst optimistic error 2.5 min",
+  "unit": "text",
+  "description": "no ice: empirical band coverage of the true food time to 8 C (count) and the largest optimistic forecast error; margins not refitted",
   "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
  },
  "forecast_margin_lo_8C_no_pcm_min": {
@@ -413,6 +515,12 @@
   "description": "3 kg ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
   "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
  },
+ "forecast_band_8C_pcm_3kg_summary": {
+  "value": "band covers 15/16 (target 0.90); worst optimistic error 6.5 min",
+  "unit": "text",
+  "description": "3 kg ice: empirical band coverage of the true food time to 8 C (count) and the largest optimistic forecast error; margins not refitted",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
  "forecast_margin_lo_8C_pcm_3kg_min": {
   "value": 5.8591,
   "unit": "min",
@@ -501,6 +609,12 @@
   "value": 0.6875,
   "unit": "fraction",
   "description": "6 kg ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_band_8C_pcm_6kg_summary": {
+  "value": "band covers 11/16 (target 0.90); worst optimistic error 10.4 min",
+  "unit": "text",
+  "description": "6 kg ice: empirical band coverage of the true food time to 8 C (count) and the largest optimistic forecast error; margins not refitted",
   "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
  },
  "forecast_margin_lo_8C_pcm_6kg_min": {
@@ -614,49 +728,73 @@
  "room_checks_not_found": {
   "value": 7,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'not found'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'not found'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_comparable": {
   "value": 5,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'comparable'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'comparable'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_within": {
   "value": 4,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'within'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'within'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_below": {
   "value": 3,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'below'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'below'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_exceeds": {
   "value": 3,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'exceeds'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'exceeds'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_not_modelled": {
   "value": 2,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'not modelled'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'not modelled'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_meets": {
   "value": 2,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'meets'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'meets'",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "room_checks_above": {
   "value": 1,
   "unit": "checks",
-  "description": "room-scale checks of the twin vs published values with verdict 'above'",
+  "description": "room-scale checks of the team's v1 room parameters vs published values with verdict 'above'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_check_i_run_half_hp_compressor_v2_value": {
+  "value": 2.1636,
+  "unit": "A",
+  "description": "headline v2 twin value for 'Running current of the same compressors' (published 2.76-3.37 A, Danfoss NPY12RAa datasheet n.d. [23]; Danfoss NPT14RA datasheet n.d. [24]); v2 normal run: mean compressor current while ON (COP model, Tunis August ambient)",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_check_time_to_8C_cabinets_v2_value": {
+  "value": 0.6203,
+  "unit": "h",
+  "description": "headline v2 twin value for 'Time to exceed 8 C after power-off, 0.4-0.5 m3 refrigerators' (published 0.75-4.7 h, Chojnacky, Miller & Strouse (NISTIR 7753) 2010 [5]); v2 sweep: true air time to 8 C, no ice, mean of 16 cuts",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_check_autonomy_empty_walkin_v2_value": {
+  "value": 0.6203,
+  "unit": "h",
+  "description": "headline v2 twin value for 'Autonomy of an empty 80.5 m3 room without PCM' (published 2-2 h, Coolpack BV n.d. [6]); v2 sweep: true air time to 8 C, no ice, mean of 16 cuts",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_check_warming_loaded_walkin_v2_value": {
+  "value": 0.6203,
+  "unit": "h",
+  "description": "headline v2 twin value for 'Measured hours to 4/5/8 C in a loaded walk-in chilled room after power loss' (published nan-nan h, ); v2 sweep: true air time to 8 C, no ice, mean of 16 cuts",
   "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
  },
  "restart_peak_simultaneous_A": {
@@ -842,7 +980,7 @@
  "impact_twin_room_payback_months": {
   "value": 24.8926,
   "unit": "months",
-  "description": "twin room: payback (upper bound: August penalty over the whole unnoticed period)",
+  "description": "twin room: payback (LOWER bound: the saving is an upper bound, so the payback is at least this long)",
   "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
  },
  "impact_twin_room_payback_months_low": {

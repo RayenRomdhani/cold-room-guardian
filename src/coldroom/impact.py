@@ -23,8 +23,8 @@ from coldroom.config import IMPACT, IMPACT_SCENARIOS, ROOM, ImpactAssumptions, I
 
 COLUMNS = ["scenario", "quantity", "value", "unit", "formula", "source"]
 POSTER, TWIN, BOTH = "poster unit", "twin room", "both"
-_SRC_TARIFF = "STEG BT non-residential tariff, research.md 5a, refs [26],[27]"
-_SRC_CO2 = "IEA 2023 grid factor via EPIC Deploy 2026, research.md 5b, ref [30]"
+_SRC_TARIFF = "STEG BT non-residential tariff, refs [26],[27]"
+_SRC_CO2 = "IEA 2023 grid factor via EPIC Deploy 2026, ref [30]"
 _SRC_DEVICE = "ASSUMPTION: device cost, upper end of the 100-150 TND brief range"
 
 
@@ -92,7 +92,7 @@ def _stock_rows(a: ImpactAssumptions, s: ImpactScenarioParams) -> list[dict]:
     """Break-even stock value per cut, plus the owner's stock value when given."""
     rows = [_row(BOTH, "break-even stock value per cut", a.device_cost_TND, "TND",
                  "device_cost_TND: one avoided loss of stock worth at least this pays for the device",
-                 _SRC_DEVICE + "; no published food-loss figure (research.md 5c)")]
+                 _SRC_DEVICE + "; no published food-loss figure was found")]
     if s.stock_value_TND is not None:
         rows.append(_row(BOTH, "product loss avoided per cut", s.stock_value_TND, "TND/cut",
                          "stock_value_TND (whole stock saved by the alert)",
@@ -122,7 +122,7 @@ def sensitivity(a: ImpactAssumptions = IMPACT, s: ImpactScenarioParams = IMPACT_
     """
     lo_t, hi_t = a.tariff_low_TND_per_kWh, a.tariff_TND_per_kWh
     lo_c, hi_c = sorted((s.co2_alt_kg_per_kWh, a.co2_kg_per_kWh))
-    tariff = f"tariff {lo_t} / {hi_t} TND/kWh (research.md 5a, [26],[27])"
+    tariff = f"tariff {lo_t} / {hi_t} TND/kWh ([26],[27])"
     energy, penalty = _energy(a, s)
     cases = [(scenario, "", kwh) for scenario, (kwh, _) in energy.items()]
     cases += [(TWIN, f", fouling unnoticed {d:.0f} days", _twin_saved_kWh(penalty, d, s))

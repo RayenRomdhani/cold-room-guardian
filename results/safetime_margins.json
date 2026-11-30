@@ -1,0 +1,55 @@
+{
+ "description": "Empirical margins of the food (product) safe-time forecast, v2 twin, ambient probe. Band = [forecast - margin_lo_min, forecast + margin_hi_min] (minutes). Margins are the 0.95 quantiles of the forecast errors on separate cuts (seed block 6000+, 16 cut offsets per case), target coverage 0.90; coverage and n are measured on the evaluation cuts (seed block 3000+). Coverage below target is reported, not refitted.",
+ "source": "scripts/run_all.py (evaluation.safetime_on_twin -> fit_margins, safetime_stats); run mode full",
+ "no_pcm": {
+  "pcm_kg": 0.0,
+  "8": {
+   "margin_lo_min": 2.2999,
+   "margin_hi_min": 0.0,
+   "coverage": 0.9375,
+   "n": 16,
+   "covered": "15/16"
+  },
+  "4": {
+   "margin_lo_min": 0.0436,
+   "margin_hi_min": 0.2529,
+   "coverage": 0.75,
+   "n": 16,
+   "covered": "12/16"
+  }
+ },
+ "pcm_3kg": {
+  "pcm_kg": 3.0,
+  "8": {
+   "margin_lo_min": 5.8591,
+   "margin_hi_min": 0.0,
+   "coverage": 0.9375,
+   "n": 16,
+   "covered": "15/16"
+  },
+  "4": {
+   "margin_lo_min": 0.322,
+   "margin_hi_min": 0.3785,
+   "coverage": 1.0,
+   "n": 16,
+   "covered": "16/16"
+  }
+ },
+ "pcm_6kg": {
+  "pcm_kg": 6.0,
+  "8": {
+   "margin_lo_min": 8.0813,
+   "margin_hi_min": 0.0,
+   "coverage": 0.6875,
+   "n": 16,
+   "covered": "11/16"
+  },
+  "4": {
+   "margin_lo_min": 0.8664,
+   "margin_hi_min": 0.132,
+   "coverage": 0.8125,
+   "n": 16,
+   "covered": "13/16"
+  }
+ }
+}

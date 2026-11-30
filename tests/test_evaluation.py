@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from coldroom import evaluation, product, safetime
-from coldroom.config import DETECTION_TWIN, EVALUATION, LIMITS, SafeTimeConfig, TwinFeatures
+from coldroom.config import DETECTION_TWIN, EVALUATION, FAULTS, LIMITS, SafeTimeConfig, TwinFeatures
 from coldroom.detection import KNOWN_FAULTS
 
 REF_STEP3 = Path(__file__).resolve().parent / "reference" / "step3_summary.csv"
@@ -204,3 +204,22 @@ def test_ablation_table_shape() -> None:
     assert {"rule_detection_rate", "rule_false_per_7d_test", "rule_false_per_7d_test_ub95", "kwh_per_day_normal",
             "product_safe_time_8C_min", "uncalibrated_params"} <= set(t.columns)
     assert np.isfinite(t.kwh_per_day_normal).all() and (t.kwh_per_day_normal > 0).all()
+
+
+def test_capacity_loss_at_follows_the_leak_model() -> None:
+    """Loss = leak_per_h x compressor hours since onset, capped at leak_max (twin truth)."""
+    t = np.arange(0.0, 20 * 3600.0, 10.0)
+    raw = pd.DataFrame({"t_s": t, "fault_active": (t >= 3600.0).astype(int), "compressor_on": 1})
+    assert evaluation.capacity_loss_at(raw, 0.5) == 0.0
+    assert evaluation.capacity_loss_at(raw, 11.0) == pytest.approx(FAULTS.leak_per_h * 10.0)
+    capped = raw.assign(t_s=raw.t_s * 10)                       # 190 h of run time: capped
+    assert evaluation.capacity_loss_at(capped, 200.0) == pytest.approx(FAULTS.leak_max)
+
+
+def test_campaign_window_and_fault_subset() -> None:
+    """A leak-only campaign with a longer window: window recorded, capacity loss at detection."""
+    df = evaluation.detection_campaign(n_seeds=1, ecfg=CAMPAIGN, window_h=48.0, faults=["refrigerant_leak"])
+    assert set(df.fault) == {"refrigerant_leak"} and (df.window_h == 48.0).all()
+    loss = df.leak_loss_at_detection
+    assert (loss.isna() == ~df.rule_detected).all()
+    assert ((loss.dropna() > 0) & (loss.dropna() <= FAULTS.leak_max)).all()

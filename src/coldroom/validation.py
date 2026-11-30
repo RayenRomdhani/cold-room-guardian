@@ -118,13 +118,13 @@ def to_final_ref(refs: object, ref_map: pd.DataFrame, column: str) -> str:
 
 
 def cite(final_refs: object, ref_map: pd.DataFrame) -> str:
-    """Report-level citation ``"source_short year [final_ref]"`` (year omitted when unknown or
-    already in the short name); several references are joined with ``"; "``."""
+    """Report-level citation ``"source_short year [final_ref]"`` (year omitted when already in the
+    short name, ``n.d.`` (no date) when unknown); several references are joined with ``"; "``."""
     rows = ref_map.set_index("final_ref")
     out = []
     for r in split_refs(final_refs):
         name, year = rows.at[r, "source_short"], rows.at[r, "year"]
-        out.append(" ".join(x for x in (name, "" if year in name else year, r) if x))
+        out.append(" ".join(x for x in (name, "" if year and year in name else (year or "n.d."), r) if x))
     return "; ".join(out)
 
 

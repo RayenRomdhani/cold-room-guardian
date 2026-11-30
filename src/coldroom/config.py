@@ -536,6 +536,10 @@ class ReportConfig:
     # Fault onsets (h from midnight of day 1): noon (FaultParams.onset_h) and midnight, so the
     # campaign covers both phases of the daily ambient cycle (choice).
     onsets_h: tuple[float, ...] = (12.0, 24.0)
+    # Sensitivity row of the leak detection: runs last 48 h after the onset instead of 36 h (the
+    # headline window). No longer window: past about 30 % capacity loss (day 2 of a leak) the
+    # leak power model is extrapolated beyond the NIST [18] data.
+    leak_window_h: float = 48.0
     offsets_min: tuple[int, ...] = tuple(range(0, 80, 5))   # safe-time sweep: cut-start offsets
     ablation_seeds: int = 3                    # fault runs per fault in each ablation row
     # Demo / dashboard scenario files (data/generated): same seed as the PCM table runs. These
