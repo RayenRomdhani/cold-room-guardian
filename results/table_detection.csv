@@ -1,0 +1,33 @@
+role,twin,onset,fault,method,n_runs,detection_rate,median_delay_h,p90_delay_h,false_per_7d_test,false_per_7d_test_ub95,false_per_7d_holdout,false_per_7d_holdout_insample,false_per_7d_pre_onset,cross_fire_rate,false_door_rate,detected_runs,false_alarms_test,test_days,false_alarms_label,false_door_runs,false_alarms_pre_onset,detection_window,note
+headline,v2,all,fouled_condenser,rules,40,1,9.49,13.341,0,0.299573,0,,0,0,0,40,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+headline,v2,all,fouled_condenser,iforest,40,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+headline,v2,all,refrigerant_leak,rules,40,0.475,28.34,28.614,0,0.299573,0,,0,0.7,0,19,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+headline,v2,all,refrigerant_leak,iforest,40,0.025,30.36,30.36,0,0.299573,,0,0,,,1,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+headline,v2,all,door_open,rules,40,1,0.08,0.08,0,0.299573,0,,0,0,0,40,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+headline,v2,all,door_open,iforest,40,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+headline,v2,all,power_cut,rules,40,1,0.5,0.5,0,0.299573,0,,0.233333,0,0,40,0,70,0 (≤0.30 / 7 d),0,1,36 h after onset,
+headline,v2,all,power_cut,iforest,40,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,12 h,fouled_condenser,rules,20,1,5.2,5.467,0,0.299573,0,,0,0,0,20,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,12 h,fouled_condenser,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,12 h,refrigerant_leak,rules,20,0.95,28.34,28.614,0,0.299573,0,,0,0.75,0,19,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,12 h,refrigerant_leak,iforest,20,0.05,30.36,30.36,0,0.299573,,0,0,,,1,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,12 h,door_open,rules,20,1,0.08,0.08,0,0.299573,0,,0,0,0,20,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,12 h,door_open,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,12 h,power_cut,rules,20,1,0.36,0.5,0,0.299573,0,,0,0,0,20,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,12 h,power_cut,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,24 h,fouled_condenser,rules,20,1,13.13,13.39,0,0.299573,0,,0,0,0,20,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,24 h,fouled_condenser,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,24 h,refrigerant_leak,rules,20,0,,,0,0.299573,0,,0,0.65,0,0,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,24 h,refrigerant_leak,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,24 h,door_open,rules,20,1,0.08,0.08,0,0.299573,0,,0,0,0,20,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+per onset (h after midnight of day 1),v2,24 h,door_open,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+per onset (h after midnight of day 1),v2,24 h,power_cut,rules,20,1,0.5,0.5,0,0.299573,0,,0.35,0,0,20,0,70,0 (≤0.30 / 7 d),0,1,36 h after onset,
+per onset (h after midnight of day 1),v2,24 h,power_cut,iforest,20,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+comparison (team's v1 model),v1,all,fouled_condenser,rules,6,1,5.55,5.89,0,0.299573,0,,0,0,0,6,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+comparison (team's v1 model),v1,all,fouled_condenser,iforest,6,1,4.79,5.21,0,0.299573,,0,0,,,6,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+comparison (team's v1 model),v1,all,refrigerant_leak,rules,6,1,6.75,7.15,0,0.299573,0,,0,0,0,6,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+comparison (team's v1 model),v1,all,refrigerant_leak,iforest,6,1,4.13,4.53,0,0.299573,,0,0,,,6,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+comparison (team's v1 model),v1,all,door_open,rules,6,1,0.08,0.08,0,0.299573,0,,0,0.5,0,6,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+comparison (team's v1 model),v1,all,door_open,iforest,6,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)
+comparison (team's v1 model),v1,all,power_cut,rules,6,1,0.52,0.71,0,0.299573,0,,0,0,0,6,0,70,0 (≤0.30 / 7 d),0,0,36 h after onset,
+comparison (team's v1 model),v1,all,power_cut,iforest,6,0,,,0,0.299573,,0,0,,,0,0,70,0 (≤0.30 / 7 d),,0,36 h after onset,held-out false alarms are in-sample (forest threshold set on that block)

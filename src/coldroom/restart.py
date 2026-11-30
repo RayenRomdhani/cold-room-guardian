@@ -31,6 +31,9 @@ import pandas as pd
 from coldroom import twin_v2
 from coldroom.config import FAULTS, RESTART, ROOM, V2_PARAMS, RestartParams
 
+#: Restart strategies of :func:`restart_study` (simultaneous, staggered, staggered + per-room defrost offsets).
+STRATEGIES = ("simultaneous", "staggered", "staggered_defrost")
+
 
 def _rooms(n_rooms: int, staggered: bool, delay_s: float, seed: int, p: RestartParams,
            defrost_offset_min: float = 0.0) -> list[pd.DataFrame]:
@@ -116,9 +119,19 @@ def restart_summary(n_rooms: int = RESTART.n_rooms, delay_s: float = RESTART.del
     current in the first ``demand_window_h`` after power back / mean before the cut, to compare
     with the 1.41-3.43 cold-load pick-up range of [25] (``p.restore_ratio_range``).
     """
-    _, sim = _study(n_rooms, False, delay_s, inrush_factor, inrush_s, seed, p)
-    _, stag = _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p)
-    _, sdef = _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p, p.defrost_offset_min)
+    return restart_study(n_rooms, delay_s, inrush_factor, inrush_s, seed, p)[0]
+
+
+def restart_study(n_rooms: int = RESTART.n_rooms, delay_s: float = RESTART.delay_s,
+                  inrush_factor: float = RESTART.inrush_factor, inrush_s: float = RESTART.inrush_s,
+                  seed: int = RESTART.seed, p: RestartParams = RESTART) -> tuple[dict, dict[str, pd.DataFrame]]:
+    """``(restart_summary, traces)``: the summary and the total-current frame of each strategy
+    (:data:`STRATEGIES`, columns as :func:`simulate_restart`), from the same three runs."""
+    (f_sim, sim), (f_stag, stag), (f_sdef, sdef) = (
+        _study(n_rooms, False, delay_s, inrush_factor, inrush_s, seed, p),
+        _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p),
+        _study(n_rooms, True, delay_s, inrush_factor, inrush_s, seed, p, p.defrost_offset_min))
+    traces = dict(zip(STRATEGIES, (f_sim, f_stag, f_sdef)))
     return dict(
         peak_A_staggered_defrost=sdef["peak_A"], peak_A_later_staggered_defrost=sdef["peak_A_later"],
         recovery_h_staggered_defrost=sdef["recovery_h"],
@@ -129,4 +142,4 @@ def restart_summary(n_rooms: int = RESTART.n_rooms, delay_s: float = RESTART.del
         peak_A_later_simultaneous=sim["peak_A_later"], peak_A_later_staggered=stag["peak_A_later"],
         I_run_A=sim["I_run_A"], restore_demand_ratio=sim["restore_demand_ratio"],
         n_rooms=n_rooms, delay_s=delay_s, inrush_factor=inrush_factor, inrush_s=inrush_s,
-    )
+    ), traces

@@ -514,3 +514,50 @@ IMPACT = ImpactAssumptions()
 IMPACT_SCENARIOS = ImpactScenarioParams()
 RESTART = RestartParams()
 ALERTS = AlertConfig()
+
+
+# =============== report: scripts/run_all.py and the figure style ===============
+#: Okabe-Ito palette (colour-blind safe), the colour cycle of every figure.
+OKABE_ITO = ("#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#000000", "#F0E442")
+
+
+@dataclass(frozen=True)
+class ReportConfig:
+    """Sizes, seeds and figure style of ``scripts/run_all.py`` (choices, not physics).
+
+    ``fa_test_seed``: the headline false alarms are counted on a NEW normal block that was
+    never looked at (the earlier test block, seeds ``EvaluationConfig.test_seed`` = 600, was
+    inspected while debugging the detection rules). Same size as that block (10 x 7 days).
+    The ``quick_*`` settings are the CI run (``--quick``): fewer seeds, shorter blocks.
+    """
+
+    fa_test_seed: int = 700
+    n_seeds: int = 20                          # fault runs per fault and onset
+    # Fault onsets (h from midnight of day 1): noon (FaultParams.onset_h) and midnight, so the
+    # campaign covers both phases of the daily ambient cycle (choice).
+    onsets_h: tuple[float, ...] = (12.0, 24.0)
+    offsets_min: tuple[int, ...] = tuple(range(0, 80, 5))   # safe-time sweep: cut-start offsets
+    ablation_seeds: int = 3                    # fault runs per fault in each ablation row
+    # Demo / dashboard scenario files (data/generated): same seed as the PCM table runs. These
+    # files feed no statistic.
+    scenario_seed: int = 1
+    quick_seeds: int = 3
+    quick_onsets_h: tuple[float, ...] = (12.0,)
+    quick_n_test: int = 2
+    quick_test_h: float = 48.0
+    quick_offsets_min: tuple[int, ...] = (0, 30)
+    # CI: no v1 comparison rows (the v1 calibration is the slowest step); the full run has them.
+    quick_ablation_variants: tuple[str, ...] = ("v2",)
+    quick_ablation_seeds: int = 1
+    # fig 7: literature curves drawn (same source and time scale; without PCM, with the room + PCM fit)
+    fig7_curves: tuple[str, ...] = ("KY22-F6a-no_PCM", "KY22-F6a-water_800_mL")
+    # figure style (coldroom.plotstyle)
+    font_size: int = 11
+    dpi: int = 150
+    fig_w_in: float = 6.4                      # figure width (inch); readable at half-page width
+    fig_h_in: float = 3.8                      # height of a one-row figure (inch)
+    trace_h: float = 6.0                       # hours of normal operation shown in fig2
+    restart_zoom_min: float = 10.0             # minutes after power back in the fig8 zoom panel
+
+
+REPORT = ReportConfig()

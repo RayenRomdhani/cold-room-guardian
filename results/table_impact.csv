@@ -1,0 +1,23 @@
+scenario,quantity,value,low,high,unit,formula,source,range_basis,citation
+poster unit,energy use,15768,,,kWh/year,unit_power_kW x duty x hours_per_year,"ASSUMPTION: Phase 1 poster (3 kW unit, duty 0.60); 8760 h/year",,
+poster unit,energy saved,1576.8,,,kWh/year,energy use x saving_fraction,ASSUMPTION: Phase 1 poster (10 % saved by early fault detection),,
+poster unit,cost saved,616.529,525.074,616.529,TND/year,energy saved x tariff_TND_per_kWh,"STEG BT non-residential tariff, research.md 5a, refs [26],[27]","tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+poster unit,CO2 avoided,737.942,637.027,737.942,kg CO2/year,energy saved x co2_kg_per_kWh,"IEA 2023 grid factor via EPIC Deploy 2026, research.md 5b, ref [30]","0.404 kg/kWh (IFI 2019, [29]) / 0.468 kg/kWh (IEA 2023, [30])",EPIC Deploy 2026 [30]; IFI TWG on GHG Accounting 2019 [29]
+poster unit,payback,2.91957,2.91957,3.42809,months,device_cost_TND / (cost saved / 12),"ASSUMPTION: device cost, upper end of the 100-150 TND brief range; STEG BT non-residential tariff, research.md 5a, refs [26],[27]","tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"energy use, normal",5.78946,,,kWh/day,sum(P_el_W x dt) per day,"v2 twin (coldroom.twin_v2), mean of 5 runs of 24 h, seed 500; Tunis August ambient",,
+twin room,"energy use, fouled condenser",7.86742,,,kWh/day,"sum(P_el_W x dt) per day, fault active from t = 0","v2 twin (coldroom.twin_v2), mean of 5 runs of 24 h, seed 500; Tunis August ambient",,
+twin room,fouling penalty (upper bound),2.07796,,,kWh/day,fouled - normal,"v2 twin (coldroom.twin_v2), mean of 5 runs of 24 h, seed 500; Tunis August ambient; August ambient, so an upper bound for the rest of the year",,
+twin room,energy saved (upper bound),184.938,,,kWh/year,fouling penalty x (fouled_unnoticed_days - detect_delay_days),"ASSUMPTION: fouling unnoticed 90 days/year without the monitor, cleaned 1 day after onset with it (not sourced); August penalty",,
+twin room,cost saved,72.3108,61.5844,72.3108,TND/year,energy saved x tariff_TND_per_kWh,"STEG BT non-residential tariff, research.md 5a, refs [26],[27]","tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,CO2 avoided,86.551,74.715,86.551,kg CO2/year,energy saved x co2_kg_per_kWh,"IEA 2023 grid factor via EPIC Deploy 2026, research.md 5b, ref [30]","0.404 kg/kWh (IFI 2019, [29]) / 0.468 kg/kWh (IEA 2023, [30])",EPIC Deploy 2026 [30]; IFI TWG on GHG Accounting 2019 [29]
+twin room,payback,24.8926,24.8926,29.2282,months,device_cost_TND / (cost saved / 12),"ASSUMPTION: device cost, upper end of the 100-150 TND brief range; STEG BT non-residential tariff, research.md 5a, refs [26],[27]","tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+both,break-even stock value per cut,150,,,TND,device_cost_TND: one avoided loss of stock worth at least this pays for the device,"ASSUMPTION: device cost, upper end of the 100-150 TND brief range; no published food-loss figure (research.md 5c)",,
+twin room,"cost saved, fouling unnoticed 30 days",,20.0668,23.5619,TND/year,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"payback, fouling unnoticed 30 days",,76.3944,89.7003,months,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"CO2 avoided, fouling unnoticed 30 days",,24.3453,28.202,kg CO2/year,,,"0.404 kg/kWh (IFI 2019, [29]) / 0.468 kg/kWh (IEA 2023, [30])",IFI TWG on GHG Accounting 2019 [29]; EPIC Deploy 2026 [30]
+twin room,"cost saved, fouling unnoticed 90 days",,61.5844,72.3108,TND/year,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"payback, fouling unnoticed 90 days",,24.8926,29.2282,months,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"CO2 avoided, fouling unnoticed 90 days",,74.715,86.551,kg CO2/year,,,"0.404 kg/kWh (IFI 2019, [29]) / 0.468 kg/kWh (IEA 2023, [30])",IFI TWG on GHG Accounting 2019 [29]; EPIC Deploy 2026 [30]
+twin room,"cost saved, fouling unnoticed 180 days",,123.861,145.434,TND/year,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"payback, fouling unnoticed 180 days",,12.3767,14.5325,months,,,"tariff 0.333 / 0.391 TND/kWh (research.md 5a, [26],[27])",FIPA-Tunisia 2025 [26]; STEG [27]
+twin room,"CO2 avoided, fouling unnoticed 180 days",,150.269,174.074,kg CO2/year,,,"0.404 kg/kWh (IFI 2019, [29]) / 0.468 kg/kWh (IEA 2023, [30])",IFI TWG on GHG Accounting 2019 [29]; EPIC Deploy 2026 [30]

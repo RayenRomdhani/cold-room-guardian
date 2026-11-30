@@ -1,0 +1,1136 @@
+{
+ "run_mode": {
+  "value": "full",
+  "unit": "text",
+  "description": "run size of this results set",
+  "source": "scripts/run_all.py"
+ },
+ "detection_rate_rules_fouled_condenser": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of fouled condenser runs detected (40 of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_runs_fouled_condenser": {
+  "value": 40,
+  "unit": "runs",
+  "description": "fouled condenser fault runs in the campaign",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_median_h_rules_fouled_condenser": {
+  "value": 9.49,
+  "unit": "h",
+  "description": "rules: median delay from fouled condenser onset to the first alarm",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_p90_h_rules_fouled_condenser": {
+  "value": 13.341,
+  "unit": "h",
+  "description": "rules: 90th percentile of the fouled condenser detection delay",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_iforest_fouled_condenser": {
+  "value": 0.0,
+  "unit": "fraction",
+  "description": "Isolation Forest: share of fouled condenser runs detected",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_door_open_runs_fouled_condenser": {
+  "value": 0,
+  "unit": "runs",
+  "description": "fouled condenser runs that also raised a false door_open alarm (of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_fouled_condenser_onset_12h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_fouled_condenser_onset_24h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of fouled condenser runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_refrigerant_leak": {
+  "value": 0.475,
+  "unit": "fraction",
+  "description": "rules: share of refrigerant leak runs detected (19 of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_runs_refrigerant_leak": {
+  "value": 40,
+  "unit": "runs",
+  "description": "refrigerant leak fault runs in the campaign",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_median_h_rules_refrigerant_leak": {
+  "value": 28.34,
+  "unit": "h",
+  "description": "rules: median delay from refrigerant leak onset to the first alarm",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_p90_h_rules_refrigerant_leak": {
+  "value": 28.614,
+  "unit": "h",
+  "description": "rules: 90th percentile of the refrigerant leak detection delay",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_iforest_refrigerant_leak": {
+  "value": 0.025,
+  "unit": "fraction",
+  "description": "Isolation Forest: share of refrigerant leak runs detected",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_door_open_runs_refrigerant_leak": {
+  "value": 0,
+  "unit": "runs",
+  "description": "refrigerant leak runs that also raised a false door_open alarm (of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_refrigerant_leak_onset_12h": {
+  "value": 0.95,
+  "unit": "fraction",
+  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts 12 h after midnight of day 1 (19 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_refrigerant_leak_onset_24h": {
+  "value": 0.0,
+  "unit": "fraction",
+  "description": "rules: share of refrigerant leak runs detected within 36 h when the fault starts 24 h after midnight of day 1 (0 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_door_open": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of door open runs detected (40 of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_runs_door_open": {
+  "value": 40,
+  "unit": "runs",
+  "description": "door open fault runs in the campaign",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_median_h_rules_door_open": {
+  "value": 0.08,
+  "unit": "h",
+  "description": "rules: median delay from door open onset to the first alarm",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_p90_h_rules_door_open": {
+  "value": 0.08,
+  "unit": "h",
+  "description": "rules: 90th percentile of the door open detection delay",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_iforest_door_open": {
+  "value": 0.0,
+  "unit": "fraction",
+  "description": "Isolation Forest: share of door open runs detected",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_door_open_onset_12h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of door open runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_door_open_onset_24h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of door open runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_power_cut": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of power cut runs detected (40 of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_runs_power_cut": {
+  "value": 40,
+  "unit": "runs",
+  "description": "power cut fault runs in the campaign",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_median_h_rules_power_cut": {
+  "value": 0.5,
+  "unit": "h",
+  "description": "rules: median delay from power cut onset to the first alarm",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_delay_p90_h_rules_power_cut": {
+  "value": 0.5,
+  "unit": "h",
+  "description": "rules: 90th percentile of the power cut detection delay",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_iforest_power_cut": {
+  "value": 0.0,
+  "unit": "fraction",
+  "description": "Isolation Forest: share of power cut runs detected",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_door_open_runs_power_cut": {
+  "value": 0,
+  "unit": "runs",
+  "description": "power cut runs that also raised a false door_open alarm (of 40)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_power_cut_onset_12h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of power cut runs detected within 36 h when the fault starts 12 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_power_cut_onset_24h": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "rules: share of power cut runs detected within 36 h when the fault starts 24 h after midnight of day 1 (20 of 20)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_pre_onset": {
+  "value": 1,
+  "unit": "alarm episodes",
+  "description": "rules: false alarms before the fault onset, all 160 fault runs (120 normal days)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_pre_onset_ub95_per_7d": {
+  "value": 0.2767,
+  "unit": "per 7 days",
+  "description": "rules: 95 % upper bound of the false alarm rate before the fault onsets",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_pre_onset_label": {
+  "value": "1 (≤0.28 / 7 d)",
+  "unit": "text",
+  "description": "rules: report wording of the pre-onset false alarms",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_test": {
+  "value": 0,
+  "unit": "alarm episodes",
+  "description": "rules: false alarms on the fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_test_per_7d": {
+  "value": 0.0,
+  "unit": "per 7 days",
+  "description": "rules: false alarm rate, fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_test_ub95_per_7d": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "rules: one-sided 95 % Poisson upper bound of the false alarm rate, fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.rate_upper_95)"
+ },
+ "false_alarms_rules_test_label": {
+  "value": "0 (≤0.30 / 7 d)",
+  "unit": "text",
+  "description": "rules: report wording of the count",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_iforest_test": {
+  "value": 0,
+  "unit": "alarm episodes",
+  "description": "Isolation Forest: false alarms on the fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_iforest_test_per_7d": {
+  "value": 0.0,
+  "unit": "per 7 days",
+  "description": "Isolation Forest: false alarm rate, fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_iforest_test_ub95_per_7d": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "Isolation Forest: one-sided 95 % Poisson upper bound of the false alarm rate, fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.rate_upper_95)"
+ },
+ "false_alarms_iforest_test_label": {
+  "value": "0 (≤0.30 / 7 d)",
+  "unit": "text",
+  "description": "Isolation Forest: report wording of the count",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_test_days": {
+  "value": 70.0,
+  "unit": "days",
+  "description": "length of the fresh normal block, seeds 700+, 10 x 168 h",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_rules_holdout_per_7d": {
+  "value": 0.0,
+  "unit": "per 7 days",
+  "description": "rules: false alarm rate on the held-out normal block (seeds 200, inspected while debugging)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "false_alarms_iforest_holdout_insample_per_7d": {
+  "value": 0.0,
+  "unit": "per 7 days",
+  "description": "Isolation Forest on the held-out block: IN-SAMPLE (its threshold is set on that block)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v2, 20 seeds x 2 onset(s), DETECTION_TWIN)"
+ },
+ "detection_rate_rules_v1_mean": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "team's v1 twin (comparison): rules detection rate over the 4 faults, 3 seed(s)",
+  "source": "scripts/run_all.py -> results/table_detection.csv (evaluation.campaign_summary, v1, thresholds calibrated on v1 normal runs)"
+ },
+ "food_safe_time_8C_no_pcm_min": {
+  "value": 137.9792,
+  "unit": "min",
+  "description": "no ice: true time until the food reaches 8 C after a cut (mean over 16 cuts)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_8C_no_pcm_sd_min": {
+  "value": 4.1311,
+  "unit": "min",
+  "description": "no ice: sd of the food time to 8 C over the cut offsets",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_4C_no_pcm_min": {
+  "value": 44.9583,
+  "unit": "min",
+  "description": "no ice: true time until the food reaches 4 C (sensitivity limit)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "forecast_bias_8C_no_pcm_min": {
+  "value": 1.6273,
+  "unit": "min",
+  "description": "no ice: mean error of the food forecast to 8 C (forecast - truth, + = optimistic)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_mae_8C_no_pcm_min": {
+  "value": 1.6273,
+  "unit": "min",
+  "description": "no ice: mean absolute error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_worst_optimistic_8C_no_pcm_min": {
+  "value": 2.4549,
+  "unit": "min",
+  "description": "no ice: largest optimistic error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_band_coverage_8C_no_pcm": {
+  "value": 0.9375,
+  "unit": "fraction",
+  "description": "no ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_margin_lo_8C_no_pcm_min": {
+  "value": 2.2999,
+  "unit": "min",
+  "description": "no ice: lower margin of the empirical band (forecast - margin)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_bias_4C_no_pcm_min": {
+  "value": -0.1303,
+  "unit": "min",
+  "description": "no ice: mean error of the food forecast to 4 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "fallback_ambient_bias_8C_no_pcm_min": {
+  "value": 29.849,
+  "unit": "min",
+  "description": "no ice: food forecast bias without the ambient probe (T_out = 25 C assumed)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, fallback ambient, 16 cut offsets)"
+ },
+ "fallback_ambient_penalty_8C_no_pcm_min": {
+  "value": 28.2217,
+  "unit": "min",
+  "description": "no ice: extra optimism of the food forecast when the ambient probe is missing (fallback bias - probe bias)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (difference of the two bias rows)"
+ },
+ "air_mc_bias_8C_no_pcm_min": {
+  "value": -6.3266,
+  "unit": "min",
+  "description": "no ice: legacy air estimate Mc to 8 C, mean error vs the true air time (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "v1_forecast_bias_8C_no_pcm_min": {
+  "value": 0.1317,
+  "unit": "min",
+  "description": "no ice: team's v1 twin (lumped room), forecast bias to 8 C (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v1)"
+ },
+ "food_safe_time_8C_pcm_3kg_min": {
+  "value": 178.7604,
+  "unit": "min",
+  "description": "3 kg ice: true time until the food reaches 8 C after a cut (mean over 16 cuts)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_8C_pcm_3kg_sd_min": {
+  "value": 4.5939,
+  "unit": "min",
+  "description": "3 kg ice: sd of the food time to 8 C over the cut offsets",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_4C_pcm_3kg_min": {
+  "value": 55.3021,
+  "unit": "min",
+  "description": "3 kg ice: true time until the food reaches 4 C (sensitivity limit)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "pcm_gain_8C_pcm_3kg_min": {
+  "value": 40.7812,
+  "unit": "min",
+  "description": "3 kg ice: extra minutes before the food reaches 8 C vs no ice (mean over 16 cuts)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "pcm_gain_4C_pcm_3kg_min": {
+  "value": 10.3438,
+  "unit": "min",
+  "description": "3 kg ice: extra minutes before the food reaches 4 C vs no ice",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "forecast_bias_8C_pcm_3kg_min": {
+  "value": 3.4447,
+  "unit": "min",
+  "description": "3 kg ice: mean error of the food forecast to 8 C (forecast - truth, + = optimistic)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_mae_8C_pcm_3kg_min": {
+  "value": 3.4447,
+  "unit": "min",
+  "description": "3 kg ice: mean absolute error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_worst_optimistic_8C_pcm_3kg_min": {
+  "value": 6.4711,
+  "unit": "min",
+  "description": "3 kg ice: largest optimistic error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_band_coverage_8C_pcm_3kg": {
+  "value": 0.9375,
+  "unit": "fraction",
+  "description": "3 kg ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_margin_lo_8C_pcm_3kg_min": {
+  "value": 5.8591,
+  "unit": "min",
+  "description": "3 kg ice: lower margin of the empirical band (forecast - margin)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_bias_4C_pcm_3kg_min": {
+  "value": -0.0607,
+  "unit": "min",
+  "description": "3 kg ice: mean error of the food forecast to 4 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "fallback_ambient_bias_8C_pcm_3kg_min": {
+  "value": 41.4466,
+  "unit": "min",
+  "description": "3 kg ice: food forecast bias without the ambient probe (T_out = 25 C assumed)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, fallback ambient, 16 cut offsets)"
+ },
+ "fallback_ambient_penalty_8C_pcm_3kg_min": {
+  "value": 38.0019,
+  "unit": "min",
+  "description": "3 kg ice: extra optimism of the food forecast when the ambient probe is missing (fallback bias - probe bias)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (difference of the two bias rows)"
+ },
+ "air_mc_bias_8C_pcm_3kg_min": {
+  "value": -46.5976,
+  "unit": "min",
+  "description": "3 kg ice: legacy air estimate Mc to 8 C, mean error vs the true air time (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "v1_forecast_bias_8C_pcm_3kg_min": {
+  "value": 8.0515,
+  "unit": "min",
+  "description": "3 kg ice: team's v1 twin (lumped room), forecast bias to 8 C (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v1)"
+ },
+ "food_safe_time_8C_pcm_6kg_min": {
+  "value": 219.0208,
+  "unit": "min",
+  "description": "6 kg ice: true time until the food reaches 8 C after a cut (mean over 16 cuts)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_8C_pcm_6kg_sd_min": {
+  "value": 8.8491,
+  "unit": "min",
+  "description": "6 kg ice: sd of the food time to 8 C over the cut offsets",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "food_safe_time_4C_pcm_6kg_min": {
+  "value": 69.5208,
+  "unit": "min",
+  "description": "6 kg ice: true time until the food reaches 4 C (sensitivity limit)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "pcm_gain_8C_pcm_6kg_min": {
+  "value": 81.0417,
+  "unit": "min",
+  "description": "6 kg ice: extra minutes before the food reaches 8 C vs no ice (mean over 16 cuts)",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "pcm_gain_4C_pcm_6kg_min": {
+  "value": 24.5625,
+  "unit": "min",
+  "description": "6 kg ice: extra minutes before the food reaches 4 C vs no ice",
+  "source": "scripts/run_all.py -> results/table_pcm.csv (evaluation.pcm_gain_table)"
+ },
+ "forecast_bias_8C_pcm_6kg_min": {
+  "value": 5.5819,
+  "unit": "min",
+  "description": "6 kg ice: mean error of the food forecast to 8 C (forecast - truth, + = optimistic)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_mae_8C_pcm_6kg_min": {
+  "value": 5.5819,
+  "unit": "min",
+  "description": "6 kg ice: mean absolute error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_worst_optimistic_8C_pcm_6kg_min": {
+  "value": 10.4087,
+  "unit": "min",
+  "description": "6 kg ice: largest optimistic error of the food forecast to 8 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_band_coverage_8C_pcm_6kg": {
+  "value": 0.6875,
+  "unit": "fraction",
+  "description": "6 kg ice: share of true times inside the empirical band (margins fitted on separate cuts, target 0.90)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_margin_lo_8C_pcm_6kg_min": {
+  "value": 8.0813,
+  "unit": "min",
+  "description": "6 kg ice: lower margin of the empirical band (forecast - margin)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "forecast_bias_4C_pcm_6kg_min": {
+  "value": 0.4457,
+  "unit": "min",
+  "description": "6 kg ice: mean error of the food forecast to 4 C",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "fallback_ambient_bias_8C_pcm_6kg_min": {
+  "value": 51.043,
+  "unit": "min",
+  "description": "6 kg ice: food forecast bias without the ambient probe (T_out = 25 C assumed)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, fallback ambient, 16 cut offsets)"
+ },
+ "fallback_ambient_penalty_8C_pcm_6kg_min": {
+  "value": 45.461,
+  "unit": "min",
+  "description": "6 kg ice: extra optimism of the food forecast when the ambient probe is missing (fallback bias - probe bias)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (difference of the two bias rows)"
+ },
+ "air_mc_bias_8C_pcm_6kg_min": {
+  "value": -78.7119,
+  "unit": "min",
+  "description": "6 kg ice: legacy air estimate Mc to 8 C, mean error vs the true air time (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "v1_forecast_bias_8C_pcm_6kg_min": {
+  "value": 36.7321,
+  "unit": "min",
+  "description": "6 kg ice: team's v1 twin (lumped room), forecast bias to 8 C (comparison)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v1)"
+ },
+ "safetime_cuts_per_case": {
+  "value": 16,
+  "unit": "cuts",
+  "description": "cut offsets per PCM case in the safe-time sweep",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.safetime_on_twin, v2, ambient probe, 16 cut offsets)"
+ },
+ "tau_air_h": {
+  "value": 3.0619,
+  "unit": "h",
+  "description": "air-node time constant learned from a normal v2 history (OFF cycles)",
+  "source": "scripts/run_all.py -> results/table_safetime.csv (evaluation.history_tau)"
+ },
+ "bench_curves_fitted": {
+  "value": 15,
+  "unit": "curves",
+  "description": "warming curves fitted with the first-order model (types B and C)",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_curves_not_fitted": {
+  "value": 1,
+  "unit": "curves",
+  "description": "curves left out (not warming curves)",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_fit_rmse_min_C": {
+  "value": 0.1086,
+  "unit": "C",
+  "description": "first-order fit: smallest RMSE over all fitted curves",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_fit_rmse_max_C": {
+  "value": 2.2609,
+  "unit": "C",
+  "description": "first-order fit: largest RMSE over all fitted curves",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_fit_rmse_nopcm_min_C": {
+  "value": 0.1086,
+  "unit": "C",
+  "description": "first-order fit, curves without PCM: smallest RMSE",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_fit_rmse_nopcm_max_C": {
+  "value": 1.089,
+  "unit": "C",
+  "description": "first-order fit, curves without PCM: largest RMSE",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_pcm_model_curves": {
+  "value": 4,
+  "unit": "curves",
+  "description": "PCM curves also fitted with the room + PCM model",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_pcm_model_rmse_min_C": {
+  "value": 0.2845,
+  "unit": "C",
+  "description": "room + PCM model: smallest RMSE",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_pcm_model_rmse_max_C": {
+  "value": 0.3032,
+  "unit": "C",
+  "description": "room + PCM model: largest RMSE",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "bench_pcm_first_order_rmse_same_curves_max_C": {
+  "value": 0.5704,
+  "unit": "C",
+  "description": "first-order fit on those same PCM curves: largest RMSE (the PCM model fits better)",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.bench_validation on Group 3's digitised curves)"
+ },
+ "room_checks_not_found": {
+  "value": 7,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'not found'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_comparable": {
+  "value": 5,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'comparable'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_within": {
+  "value": 4,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'within'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_below": {
+  "value": 3,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'below'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_exceeds": {
+  "value": 3,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'exceeds'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_not_modelled": {
+  "value": 2,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'not modelled'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_meets": {
+  "value": 2,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'meets'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "room_checks_above": {
+  "value": 1,
+  "unit": "checks",
+  "description": "room-scale checks of the twin vs published values with verdict 'above'",
+  "source": "scripts/run_all.py -> results/table_validation.csv (validation.room_checks vs data/literature/walkin_ranges.csv)"
+ },
+ "restart_peak_simultaneous_A": {
+  "value": 64.036,
+  "unit": "A",
+  "description": "peak total current, simultaneous restart",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_staggered_A": {
+  "value": 23.1624,
+  "unit": "A",
+  "description": "peak total current, staggered restart",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_reduction_pct": {
+  "value": 63.829,
+  "unit": "%",
+  "description": "peak reduction of the staggered restart",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_later_simultaneous_A": {
+  "value": 58.3757,
+  "unit": "A",
+  "description": "later peak after power back (all compressors restart at the end of a synchronised defrost)",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_later_staggered_A": {
+  "value": 58.3757,
+  "unit": "A",
+  "description": "later peak with a staggered restart but synchronised defrosts",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_staggered_defrost_A": {
+  "value": 23.1771,
+  "unit": "A",
+  "description": "peak total current, staggered restart and staggered defrosts",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_peak_later_staggered_defrost_A": {
+  "value": 22.4488,
+  "unit": "A",
+  "description": "later peak with staggered restart and staggered defrosts",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_recovery_h_staggered": {
+  "value": 2.0833,
+  "unit": "h",
+  "description": "time until every room is back at <= 4 C (staggered)",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_recovery_h_simultaneous": {
+  "value": 2.0306,
+  "unit": "h",
+  "description": "time until every room is back at <= 4 C (simultaneous)",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_max_air_C": {
+  "value": 16.1673,
+  "unit": "C",
+  "description": "highest air temperature of the 4 rooms (staggered)",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_demand_ratio": {
+  "value": 2.0626,
+  "unit": "-",
+  "description": "mean current in the first hour after power back / mean before the cut",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_rooms": {
+  "value": 4,
+  "unit": "rooms",
+  "description": "rooms on the same supply (ASSUMPTION)",
+  "source": "scripts/run_all.py -> results/table_restart.csv (restart.restart_summary, 4 rooms, 60 s between starts)"
+ },
+ "restart_later_peak_reduction_pct": {
+  "value": 61.5442,
+  "unit": "%",
+  "description": "reduction of the later peak when the defrosts are staggered too",
+  "source": "scripts/run_all.py -> results/table_restart.csv (from the two later peaks)"
+ },
+ "impact_poster_unit_energy_saved_kWh_per_year": {
+  "value": 1576.8,
+  "unit": "kWh/year",
+  "description": "poster unit: energy saved per year (Phase 1 poster ASSUMPTIONS)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_cost_saved_TND_per_year": {
+  "value": 616.5288,
+  "unit": "TND/year",
+  "description": "poster unit: cost saved (Phase 1 poster ASSUMPTIONS)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_cost_saved_TND_per_year_low": {
+  "value": 525.0744,
+  "unit": "TND/year",
+  "description": "poster unit: cost saved, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_cost_saved_TND_per_year_high": {
+  "value": 616.5288,
+  "unit": "TND/year",
+  "description": "poster unit: cost saved, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_co2_avoided_kg_per_year": {
+  "value": 737.9424,
+  "unit": "kg CO2/year",
+  "description": "poster unit: CO2 avoided (Phase 1 poster ASSUMPTIONS)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_co2_avoided_kg_per_year_low": {
+  "value": 637.0272,
+  "unit": "kg CO2/year",
+  "description": "poster unit: CO2 avoided, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_co2_avoided_kg_per_year_high": {
+  "value": 737.9424,
+  "unit": "kg CO2/year",
+  "description": "poster unit: CO2 avoided, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_payback_months": {
+  "value": 2.9196,
+  "unit": "months",
+  "description": "poster unit: payback (Phase 1 poster ASSUMPTIONS)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_payback_months_low": {
+  "value": 2.9196,
+  "unit": "months",
+  "description": "poster unit: payback, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_poster_unit_payback_months_high": {
+  "value": 3.4281,
+  "unit": "months",
+  "description": "poster unit: payback, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_energy_saved_kWh_per_year": {
+  "value": 184.938,
+  "unit": "kWh/year",
+  "description": "twin room: energy saved per year (upper bound: August penalty over the whole unnoticed period)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_cost_saved_TND_per_year": {
+  "value": 72.3108,
+  "unit": "TND/year",
+  "description": "twin room: cost saved (upper bound: August penalty over the whole unnoticed period)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_cost_saved_TND_per_year_low": {
+  "value": 61.5844,
+  "unit": "TND/year",
+  "description": "twin room: cost saved, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_cost_saved_TND_per_year_high": {
+  "value": 72.3108,
+  "unit": "TND/year",
+  "description": "twin room: cost saved, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_co2_avoided_kg_per_year": {
+  "value": 86.551,
+  "unit": "kg CO2/year",
+  "description": "twin room: CO2 avoided (upper bound: August penalty over the whole unnoticed period)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_co2_avoided_kg_per_year_low": {
+  "value": 74.715,
+  "unit": "kg CO2/year",
+  "description": "twin room: CO2 avoided, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_co2_avoided_kg_per_year_high": {
+  "value": 86.551,
+  "unit": "kg CO2/year",
+  "description": "twin room: CO2 avoided, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_payback_months": {
+  "value": 24.8926,
+  "unit": "months",
+  "description": "twin room: payback (upper bound: August penalty over the whole unnoticed period)",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_payback_months_low": {
+  "value": 24.8926,
+  "unit": "months",
+  "description": "twin room: payback, low end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_payback_months_high": {
+  "value": 29.2282,
+  "unit": "months",
+  "description": "twin room: payback, high end of the tariff / CO2-factor range",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_kWh_per_day_normal": {
+  "value": 5.7895,
+  "unit": "kWh/day",
+  "description": "v2 twin room, normal operation, Tunis August ambient",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "impact_twin_room_kWh_per_day_fouled": {
+  "value": 7.8674,
+  "unit": "kWh/day",
+  "description": "v2 twin room with a fouled condenser",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "break_even_stock_value_TND": {
+  "value": 150.0,
+  "unit": "TND",
+  "description": "one avoided loss of stock worth at least this pays for the device (= device cost, ASSUMPTION); no published food-loss figure exists",
+  "source": "scripts/run_all.py -> results/table_impact.csv (impact.annual_impact / impact.sensitivity)"
+ },
+ "ablation_v2_rule_detection_rate": {
+  "value": 0.9167,
+  "unit": "fraction",
+  "description": "ablation row 'v2': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_kwh_per_day": {
+  "value": 5.9166,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_food_8C_min": {
+  "value": 136.2222,
+  "unit": "min",
+  "description": "ablation row 'v2': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v1_rule_detection_rate": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "ablation row 'v1': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v1_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v1': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v1_kwh_per_day": {
+  "value": 2.4982,
+  "unit": "kWh/day",
+  "description": "ablation row 'v1': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v1_food_8C_min": {
+  "value": 103.3333,
+  "unit": "min",
+  "description": "ablation row 'v1': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_two_node_rule_detection_rate": {
+  "value": 0.9167,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without two_node': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_two_node_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without two_node': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_two_node_kwh_per_day": {
+  "value": 5.932,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without two_node': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_two_node_food_8C_min": {
+  "value": 87.4444,
+  "unit": "min",
+  "description": "ablation row 'v2 without two_node': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_cop_power_rule_detection_rate": {
+  "value": 0.9167,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without cop_power': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_cop_power_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without cop_power': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_cop_power_kwh_per_day": {
+  "value": 3.49,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without cop_power': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_cop_power_food_8C_min": {
+  "value": 136.2222,
+  "unit": "min",
+  "description": "ablation row 'v2 without cop_power': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_summer_ambient_rule_detection_rate": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without summer_ambient': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_summer_ambient_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without summer_ambient': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_summer_ambient_kwh_per_day": {
+  "value": 4.7641,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without summer_ambient': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_summer_ambient_food_8C_min": {
+  "value": 183.8333,
+  "unit": "min",
+  "description": "ablation row 'v2 without summer_ambient': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_defrost_rule_detection_rate": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without defrost': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_defrost_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without defrost': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_defrost_kwh_per_day": {
+  "value": 5.29,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without defrost': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_defrost_food_8C_min": {
+  "value": 141.8333,
+  "unit": "min",
+  "description": "ablation row 'v2 without defrost': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_quantise_rule_detection_rate": {
+  "value": 0.9167,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without quantise': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_quantise_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without quantise': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_quantise_kwh_per_day": {
+  "value": 5.9166,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without quantise': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_quantise_food_8C_min": {
+  "value": 136.2222,
+  "unit": "min",
+  "description": "ablation row 'v2 without quantise': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_anti_short_cycle_rule_detection_rate": {
+  "value": 0.9167,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without anti_short_cycle': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_anti_short_cycle_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without anti_short_cycle': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_anti_short_cycle_kwh_per_day": {
+  "value": 5.9166,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without anti_short_cycle': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_anti_short_cycle_food_8C_min": {
+  "value": 136.2222,
+  "unit": "min",
+  "description": "ablation row 'v2 without anti_short_cycle': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_run_variability_rule_detection_rate": {
+  "value": 1.0,
+  "unit": "fraction",
+  "description": "ablation row 'v2 without run_variability': rules detection rate over the 4 faults (3 seed(s))",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_run_variability_rule_false_per_7d_ub95": {
+  "value": 0.2996,
+  "unit": "per 7 days",
+  "description": "ablation row 'v2 without run_variability': 95 % upper bound of the rule false alarm rate (fresh block)",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_run_variability_kwh_per_day": {
+  "value": 5.8483,
+  "unit": "kWh/day",
+  "description": "ablation row 'v2 without run_variability': energy of the normal runs",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "ablation_v2_without_run_variability_food_8C_min": {
+  "value": 137.0,
+  "unit": "min",
+  "description": "ablation row 'v2 without run_variability': true food time to 8 C in the campaign's 3 h cuts without ice",
+  "source": "scripts/run_all.py -> results/table_ablation.csv (evaluation.ablation_table, each variant calibrated on its own normal runs)"
+ },
+ "v1_cycle_t_on_min": {
+  "value": 36.1667,
+  "unit": "min",
+  "description": "team's v1 twin, normal cycle: t on min (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_t_off_min": {
+  "value": 40.5,
+  "unit": "min",
+  "description": "team's v1 twin, normal cycle: t off min (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_duty": {
+  "value": 0.4717,
+  "unit": "-",
+  "description": "team's v1 twin, normal cycle: duty (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_theory_t_on_min": {
+  "value": 36.0558,
+  "unit": "min",
+  "description": "team's v1 twin, normal cycle: theory t on min (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_theory_t_off_min": {
+  "value": 40.4319,
+  "unit": "min",
+  "description": "team's v1 twin, normal cycle: theory t off min (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_theory_duty": {
+  "value": 0.4714,
+  "unit": "-",
+  "description": "team's v1 twin, normal cycle: theory duty (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ },
+ "v1_cycle_n_cycles": {
+  "value": 18,
+  "unit": "-",
+  "description": "team's v1 twin, normal cycle: n cycles (median over 24 h, or analytic theory)",
+  "source": "scripts/run_all.py cycle_check (features.cycle_features, twin.theory_cycle); fig2"
+ }
+}

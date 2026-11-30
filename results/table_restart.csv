@@ -1,0 +1,21 @@
+strategy,quantity,value,unit,source
+simultaneous,peak current at restart,64.036,A,"v2 twin, coldroom.restart.restart_summary"
+staggered,peak current at restart,23.1624,A,"v2 twin, coldroom.restart.restart_summary"
+staggered + defrost offsets,peak current at restart,23.1771,A,"v2 twin, coldroom.restart.restart_summary"
+staggered,peak reduction vs simultaneous,63.829,%,"v2 twin, coldroom.restart.restart_summary"
+simultaneous,later peak (end of synchronised defrost),58.3757,A,"v2 twin, coldroom.restart.restart_summary"
+staggered,later peak (end of synchronised defrost),58.3757,A,"v2 twin, coldroom.restart.restart_summary"
+staggered + defrost offsets,later peak,22.4488,A,"v2 twin, coldroom.restart.restart_summary"
+simultaneous,recovery to <= 4 C (all rooms),2.03056,h,"v2 twin, coldroom.restart.restart_summary"
+staggered,recovery to <= 4 C (all rooms),2.08333,h,"v2 twin, coldroom.restart.restart_summary"
+staggered + defrost offsets,recovery to <= 4 C (all rooms),2.76389,h,"v2 twin, coldroom.restart.restart_summary"
+simultaneous,max air temperature,16.0936,C,"v2 twin, coldroom.restart.restart_summary"
+staggered,max air temperature,16.1673,C,"v2 twin, coldroom.restart.restart_summary"
+simultaneous,restore demand ratio (first hour / before cut),2.06261,-,"v2 twin, coldroom.restart.restart_summary; published range 1.41-3.43 (residential, plausibility check only): Bu et al. 2019 [25]"
+input,rooms on the same supply,4,-,ASSUMPTION: small food SME (config.RestartParams)
+input,delay between compressor starts,60,s,ASSUMPTION (config.RestartParams)
+input,inrush factor LRA / running current,6.7,-,midpoint of 5.9-7.5: Danfoss NPY12RAa datasheet [23]; Danfoss NPT14RA datasheet [24]
+input,inrush duration,0.5,s,ASSUMPTION (config.RestartParams)
+input,running current per compressor at restart,2.3894,A,v2 twin COP model
+input,cut length before the restart,3,h,config.RestartParams
+input,defrost offset between rooms,30,min,ASSUMPTION (config.RestartParams)

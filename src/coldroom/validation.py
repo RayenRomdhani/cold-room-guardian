@@ -180,6 +180,11 @@ def _fit_quality(T: np.ndarray, model: np.ndarray) -> tuple[float, float]:
     return float(np.sqrt(np.mean(r ** 2))), (1.0 - float(np.sum(r ** 2)) / ss_tot if ss_tot > 0 else np.nan)
 
 
+def first_order(t_h: np.ndarray, tau_h: float, T0_C: float, T_inf_C: float) -> np.ndarray:
+    """First-order warming curve ``T = T_inf - (T_inf - T0) exp(-t/tau)`` at times ``t_h`` (h)."""
+    return T_inf_C - (T_inf_C - T0_C) * np.exp(-np.asarray(t_h, float) / tau_h)
+
+
 def fit_warming(t_h: np.ndarray, T_C: np.ndarray, T_amb_C: float | None) -> FitResult:
     """Least-squares first-order fit (scipy ``curve_fit``).
 
@@ -193,17 +198,14 @@ def fit_warming(t_h: np.ndarray, T_C: np.ndarray, T_amb_C: float | None) -> FitR
     tau0 = max((t[-1] - t[0]) / 3.0, 1e-3)
     if T_amb_C is not None:
         def f(x: np.ndarray, tau: float, T0: float) -> np.ndarray:
-            return T_amb_C - (T_amb_C - T0) * np.exp(-x / tau)
+            return first_order(x, tau, T0, T_amb_C)
 
         (tau, T0), _ = curve_fit(f, t, T, p0=[tau0, T[0]], bounds=([1e-6, -np.inf], [1e4, np.inf]))
-        T_inf, model = float(T_amb_C), f(t, tau, T0)
+        T_inf = float(T_amb_C)
     else:
-        def g(x: np.ndarray, tau: float, T0: float, Tinf: float) -> np.ndarray:
-            return Tinf - (Tinf - T0) * np.exp(-x / tau)
-
-        (tau, T0, T_inf), _ = curve_fit(g, t, T, p0=[tau0, T[0], T.max() + 1.0],
+        (tau, T0, T_inf), _ = curve_fit(first_order, t, T, p0=[tau0, T[0], T.max() + 1.0],
                                          bounds=([1e-6, -np.inf, -np.inf], [1e4, np.inf, np.inf]))
-        model = g(t, tau, T0, T_inf)
+    model = first_order(t, tau, T0, T_inf)
     rmse, r2 = _fit_quality(T, model)
     return FitResult(float(tau), float(T_inf), float(T0), rmse, r2, len(t))
 
@@ -332,7 +334,7 @@ def bench_validation(ds: pd.DataFrame, ref_map: pd.DataFrame | None = None) -> p
         row = dict(curve_id=cid, data_type=first.data_type, case=first.case, ambient_C=amb,
                    t_start_h=t_start, fitted=False, note="", n=len(t), tau_h=np.nan, T0_C=np.nan,
                    T_inf_C=np.nan, rmse_C=np.nan, r2=np.nan, pcm_fitted=False, pcm_note="",
-                   pcm_m_kg=np.nan, pcm_tau_h=np.nan, pcm_C_J_per_K=np.nan, pcm_UA_W_per_K=np.nan,
+                   pcm_m_kg=np.nan, pcm_T0_C=np.nan, pcm_tau_h=np.nan, pcm_C_J_per_K=np.nan, pcm_UA_W_per_K=np.nan,
                    pcm_hp_W_per_K=np.nan, pcm_rmse_C=np.nan, pcm_r2=np.nan,
                    source_short=first.source_short, ref_ieee=first.ref_ieee,
                    final_ref=to_final_ref(first.ref_ieee, ref_map, "group3_ref"),
@@ -354,8 +356,8 @@ def bench_validation(ds: pd.DataFrame, ref_map: pd.DataFrame | None = None) -> p
             else:
                 m, t_melt, lf = props
                 p = fit_pcm(t, T, amb, m, t_melt_C=t_melt, lf_J_per_kg=lf)
-                row.update(pcm_fitted=True, pcm_m_kg=m, pcm_tau_h=p["tau_h"], pcm_C_J_per_K=p["C_J_per_K"],
-                           pcm_UA_W_per_K=p["UA_W_per_K"], pcm_hp_W_per_K=p["hp_W_per_K"],
+                row.update(pcm_fitted=True, pcm_m_kg=m, pcm_T0_C=p["T0_C"], pcm_tau_h=p["tau_h"],
+                           pcm_C_J_per_K=p["C_J_per_K"], pcm_UA_W_per_K=p["UA_W_per_K"], pcm_hp_W_per_K=p["hp_W_per_K"],
                            pcm_rmse_C=p["rmse_C"], pcm_r2=p["r2"])
         rows.append(row)
     return pd.DataFrame(rows)

@@ -206,7 +206,8 @@ def read_common(path: str | Path) -> pd.DataFrame:
 def write_common(df: pd.DataFrame, path: str | Path, float_format: str = "%.3f") -> None:
     """Write ``df`` as a common-format CSV: common columns first, then the extras.
 
-    Dates are written as ``YYYY-MM-DDTHH:MM:SS``; empty ``event`` cells stay empty.
+    Dates are written as ``YYYY-MM-DDTHH:MM:SS``; empty ``event`` cells stay empty. Lines end
+    with LF on every platform.
     """
     out = df.copy()
     if "timestamp" in out.columns and pd.api.types.is_datetime64_any_dtype(out["timestamp"]):
@@ -215,4 +216,4 @@ def write_common(df: pd.DataFrame, path: str | Path, float_format: str = "%.3f")
         out["event"] = out["event"].fillna("")
     first = [c for c in COMMON_COLUMNS if c in out.columns]
     out = out[first + [c for c in out.columns if c not in first]]
-    out.to_csv(path, index=False, float_format=float_format)
+    out.to_csv(path, index=False, float_format=float_format, lineterminator="\n")

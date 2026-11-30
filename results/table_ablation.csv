@@ -1,0 +1,10 @@
+variant,rule_detection_rate,iforest_detection_rate,rule_false_per_7d_test,rule_false_per_7d_test_ub95,kwh_per_day_normal,product_safe_time_8C_min,product_8C_censored,uncalibrated_params,note
+v2,0.916667,0.0833333,0,0.299573,5.91664,136.222,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v1,1,0.5,0,0.299573,2.49816,103.333,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without two_node,0.916667,0,0,0.299573,5.93203,87.4444,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without cop_power,0.916667,0.0833333,0,0.299573,3.49002,136.222,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without summer_ambient,1,0,0,0.299573,4.7641,183.833,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without defrost,1,0.833333,0,0.299573,5.28996,141.833,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without quantise,0.916667,0,0,0.299573,5.91664,136.222,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without anti_short_cycle,0.916667,0.0833333,0,0.299573,5.91664,136.222,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
+v2 without run_variability,1,0.25,0,0.299573,5.84833,137,0,-,each variant calibrated on its own normal runs; v1 = team's model (comparison)
