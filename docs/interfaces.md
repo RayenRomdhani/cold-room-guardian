@@ -128,6 +128,7 @@ Schema: [`schemas/alert.json`](schemas/alert.json). Examples: [`alert_power_cut.
 | action | string | the one thing the owner should do |
 | air_safe_time_min | number or null | optional (added in v1.1): minutes from `cut_start` until the room **air** reaches 8 °C. It equals `safe_time_min` when there is no product forecast |
 | cut_start | string or null | optional (added in v1.1): ISO time of the start of the cut, for `power_cut`, `safe_time_low` and `power_back`; null otherwise |
+| pcm_kg | number | optional (added in v1.3, alert engine): ice (PCM) load in kg the safe time was computed for; readers use it to pick the tested range (0, 3 or 6 kg) |
 
 Timing of `power_cut`: the alert is emitted once, `window_min` (10 min) after the start of the cut,
 when the safe-time forecast exists. It is computed from the data up to that instant only, so its
