@@ -307,14 +307,14 @@ One numbering is used everywhere: `final_ref` in [`data/literature/ref_map.csv`]
 [40] World Meteorological Organization, "WMO Climatological Standard Normals for 1991-2020," NOAA National Centers for Environmental Information, NCEI Accession 0253808, v3.3, station file TUNIS_CARTHAGE (WMO 60715). [Online]. Available: https://www.ncei.noaa.gov/data/oceans/archive/arc0216/0253808/3.3/data/0-data/Region-1-WMO-Normals-9120/Tunisia/CSV/TunisCarthage_60715.csv (accessed Nov. 29, 2026).  
 [41] Maxim Integrated (now Analog Devices), "DS18B20 Programmable Resolution 1-Wire Digital Thermometer," datasheet. [Online]. Available: https://www.analog.com/media/en/technical-documentation/data-sheets/ds18b20.pdf (not opened in this session; resolution value is the datasheet's standard 12-bit figure).  
 [42] *IEC Standard Voltages*, IEC 60038:2009, International Electrotechnical Commission, Geneva, Switzerland, 2009. [Online]. Available: https://webstore.iec.ch/publication/153 (not opened).  
-[43] Kiran-Yildirim 2022. [Online]. Available: doi:10.1080/15567036.2022.2089300 | OA PDF: https://openaccess.marmara.edu.tr/bitstreams/3525e545-a751-4567-994c-a764b2b837c6/download  
+[43] B. Kiran-Yildirim, "Performance evaluation of a laboratory-scale cooling system as a household refrigerator with phase change materials," *Energy Sources, Part A: Recovery, Utilization, and Environmental Effects*, vol. 44, no. 3, pp. 5852-5867, 2022, doi: 10.1080/15567036.2022.2089300.  
 [44] Coulter & Bullard 1995. [Online]. Available: OA PDF: https://core.ac.uk/download/4820261.pdf  
 [45] Sonnenrein et al.. [Online]. Available: OA PDF: https://mb.uni-paderborn.de/fileadmin-mb/tdy/Publikationen/Veroeffentlichungen/PCM.pdf  
 [46] Copertaro et al. 2016 (IIR). [Online]. Available: doi:10.18462/iir.pcm.2016.0018  
-[47] Gin, Farid & Bansal 2010 (Purdue). [Online]. Available: http://docs.lib.purdue.edu/ihpbc/55 | OA PDF: https://core.ac.uk/download/4955712.pdf  
+[47] B. Gin, M. M. Farid, and P. K. Bansal, "Modelling of phase change material implemented into cold storage application," in *Proc. Int. High Performance Buildings Conf.*, Purdue University, 2010. [Online]. Available: http://docs.lib.purdue.edu/ihpbc/55  
 [48] Ovca & Jevsnik 2009. [Online]. Available: OA text: https://dlib.si/stream/URN:NBN:SI:DOC-ZYZXNFGE/dc2eb6ae-a9c4-4c7a-a5fc-a89354ca813a/TEXT  
 [49] Mane & Patil 2024. [Online]. Available: doi:10.1016/j.enss.2024.07.001  
-[50] Mane & Patil 2025. [Online]. Available: OA PDF: https://www.scientificbulletin.upb.ro/static/pdfs/rez052_494404.pdf  
+[50] L. Mane and P. Patil, "Temperature behavior/characteristics of stored water and phase change material in the household refrigerator," *U.P.B. Sci. Bull., Series D*, vol. 87, no. 3, pp. 81-92, 2025. [Online]. Available: https://www.scientificbulletin.upb.ro/static/pdfs/rez052_494404.pdf  
 [51] Marques et al. 2014. [Online]. Available: doi:10.1016/j.applthermaleng.2013.11.043 | OA: openresearch.lsbu.ac.uk  
 [52] Pardo-Cely et al. 2023. [Online]. Available: doi:10.1016/j.ijrefrig.2022.09.001  
 [53] Hjortland, Braun & Gorbounov 2016. [Online]. Available: OA PDF: https://core.ac.uk/download/77954144.pdf  

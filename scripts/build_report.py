@@ -82,6 +82,8 @@ def reference_lines(nums: list[int]) -> list[str]:
         row = rows[n]
         full = (row.get("full_citation_ieee") or "").strip()
         if full:
+            # internal reading notes ("not opened", "not accessed") stay in ref_map, not in the report
+            full = re.sub(r"\s*\((?:not opened|not accessed)[^()]*\)", "", full)
             out.append(f"[{n}] {full}")
         else:
             year = (row.get("year") or "").strip()
@@ -239,13 +241,21 @@ def add_table(doc, lines: list[str]):
     cap = lines[0]
     m = re.match(r"(Table \d+\.)\s*(.*)", cap)
     caption(doc, m.group(1), m.group(2), keep_next=True)
-    rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in lines[1:]
+    body = lines[1:]
+    explicit = None
+    if body and body[0].strip().startswith("widths:"):  # optional column widths in cm
+        explicit = [float(w) for w in body[0].split(":", 1)[1].split(",")]
+        body = body[1:]
+    rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in body
             if ln.strip() and not re.match(r"^\|?\s*-{3}", ln.strip())]
     table = doc.add_table(rows=len(rows), cols=len(rows[0]))
     table.style = "Table Grid"
     table.alignment = WD_TABLE_ALIGNMENT.CENTER
     ncol = len(rows[0])
-    if ncol == 2:
+    if explicit:
+        assert len(explicit) == ncol, "widths: must give one width per column"
+        widths = [Cm(w) for w in explicit]
+    elif ncol == 2:
         widths = [Cm(8.6), Cm(8.4)]
     else:  # wide first column (criterion), equal narrow columns for the scores
         first = 8.6
@@ -256,7 +266,7 @@ def add_table(doc, lines: list[str]):
             cell.width = widths[j]
             par = cell.paragraphs[0]
             add_inline(par, text, size=9, bold=(i == 0))
-            set_spacing(par, after=0, line=1.0, keep_next=True)
+            set_spacing(par, after=0, line=1.0, keep_next=(i == 0))
             if i == 0:
                 shade(cell._tc.get_or_add_tcPr(), "DCE4EE")
     doc.add_paragraph().paragraph_format.space_after = Pt(2)
@@ -308,6 +318,11 @@ def build(text: str) -> Document:
                 add_inline(par, content, size=9.5)
                 set_spacing(par, after=6)
                 shade(par._p.get_or_add_pPr(), "F1F4F8")
+            elif kind == "note":  # footnote-style note (assumptions)
+                par = doc.add_paragraph()
+                par.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+                add_inline(par, content, size=8.5)
+                set_spacing(par, before=2, after=4, line=1.0)
             elif kind == "refnote":
                 par = doc.add_paragraph()
                 add_inline(par, content, size=8.5, italic=True)
@@ -346,7 +361,7 @@ def build(text: str) -> Document:
             par = doc.add_paragraph()
             par.paragraph_format.left_indent = Cm(0.75)
             par.paragraph_format.first_line_indent = Cm(-0.75)
-            add_inline(par, s, size=7.5)
+            add_inline(par, s, size=7)
             set_spacing(par, after=0.5, line=1.0)
         elif not s:
             flush()
@@ -383,15 +398,28 @@ def export_pdf(docx: Path, pdf: Path) -> int | None:
     return int(res.stdout.strip().splitlines()[-1])
 
 
+def make_derived_figures() -> None:
+    """Report-only crops of the results figures (the results figures themselves are not changed)."""
+    from PIL import Image
+
+    src = ROOT / "results" / "fig7_literature_validation.png"
+    with Image.open(src) as im:
+        # bottom panel of fig7 (room-scale checks), rows found from the blank bands
+        top = round(im.height * 640 / 1277)
+        bottom = round(im.height * 1166 / 1277)  # drop the source line; the caption cites the sources
+        im.crop((0, top, im.width, bottom)).save(ROOT / "docs" / "report" / "fig5_room_checks.png", dpi=(150, 150))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pdf", action="store_true", help="also export report.pdf")
     args = ap.parse_args()
 
+    make_derived_figures()
     text = MD.read_text(encoding="utf-8")
     new = refresh_references(text)
     if new != text:
-        MD.write_text(new, encoding="utf-8")
+        MD.write_text(new, encoding="utf-8", newline="\n")
         print(f"references refreshed in {MD.relative_to(ROOT)}")
     doc = build(new)
     doc.save(DOCX)
