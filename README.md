@@ -327,7 +327,33 @@ One numbering is used everywhere: `final_ref` in [`data/literature/ref_map.csv`]
 [60] Elsayed et al. 2024. [Online]. Available: Open-access journal (DOI not verified)  
 [61] Kelly & Knottenbelt 2015 (UK-DALE). [Online]. Available: doi:10.1038/sdata.2015.7 ; data doi:10.5286/UKERC.EDC.000001  
 [62] Murray et al. 2017 (REFIT). [Online]. Available: doi:10.1038/sdata.2016.122 ; data doi:10.15129/9ab14b0e-19ac-4279-938f-27f643078cec  
-[63] ASHRAE RP-1043 (Comstock & Braun 1999). [Online]. Available: ASHRAE (purchase)
+[63] ASHRAE RP-1043 (Comstock & Braun 1999). [Online]. Available: ASHRAE (purchase)  
+[64] *Temperature Recorders for the Transport, Storage and Distribution of Temperature Sensitive Goods – Tests, Performance, Suitability*, EN 12830:2018, CEN, 2018. [Online]. Available: https://www.evs.ee/en/evs-en-12830-2018  
+[65] *Thermometers for Measuring the Ambient or Internal Temperature for the Transport, Storage and Distribution of Temperature Sensitive Goods – Tests, Performance, Suitability*, EN 13485:2023, CEN, 2023. [Online]. Available: https://knowledge.bsigroup.com/products/bs-en-13485-thermometers-for-measuring-the-ambient-or-internal-temperature-for-the-transport-storage-and-distribution-of-temperature-sensitive-goods-tests-performance-suitability  
+[66] *Temperature Recorders and Thermometers for Measuring the Ambient or Internal Temperature for the Transport, Storage and Distribution of Temperature Sensitive Goods – Periodic Verification*, EN 13486:2023, CEN, 2023. [Online]. Available: https://standards.iteh.ai/catalog/standards/cen/ddd6223c-0fe2-4e49-83bb-9f36229ab17c/en-13486-2023  
+[67] FAO and WHO, *General Principles of Food Hygiene*, Codex Alimentarius Code of Practice CXC 1-1969 (rev. 2022). Rome, Italy: FAO/WHO, 2023, doi: 10.4060/cc6125en.  
+[68] *Food Safety Management Systems – Requirements for Any Organization in the Food Chain*, ISO 22000:2018, ISO, 2018. [Online]. Available: https://www.iso.org/standard/65464.html  
+[69] European Commission, "Commission Regulation (EC) No 37/2005 of 12 January 2005 on the monitoring of temperatures in the means of transport, warehousing and storage of quick-frozen foodstuffs intended for human consumption," *Off. J. Eur. Union*, vol. L 10, pp. 18–19, 2005. [Online]. Available: https://eur-lex.europa.eu/eli/reg/2005/37/oj/eng  
+[70] *Refrigerating Systems and Heat Pumps – Safety and Environmental Requirements – Part 1: Basic Requirements, Definitions, Classification and Selection Criteria*, EN 378-1:2016+A1:2020, CEN, 2020. [Online]. Available: https://shop.standards.ie/en-ie/standards/en-378-1-2016-a1-2020-329322_saig_cen_cen_2896130  
+[71] *Refrigerating Systems and Heat Pumps – Safety and Environmental Requirements – Part 1: Definitions, Classification and Selection Criteria*, ISO 5149-1:2014, ISO, 2014. [Online]. Available: https://www.iso.org/standard/54979.html  
+[72] *Household and Similar Electrical Appliances – Safety – Part 2-89: Particular Requirements for Commercial Refrigerating Appliances and Ice-Makers with an Incorporated or Remote Refrigerant Unit or Motor-Compressor*, IEC 60335-2-89:2019, Ed. 3.0, IEC, Jun. 2019. [Online]. Available: https://webstore.iec.ch/en/publication/62243  
+[73] Ministère de l'agriculture (Tunisie), "Arrêté du ministre de l'agriculture du 4 janvier 2013, fixant les conditions sanitaires pour la création des établissements de traitement, de transformation et de stockage des viandes et abats," *Journal Officiel de la République Tunisienne*, 2013. [Online]. Available: https://faolex.fao.org/docs/pdf/tun132805.pdf  
+[74] Ministère de l'agriculture, des ressources hydrauliques et de la pêche maritime (Tunisie), "Arrêté du 16 octobre 2023, modifiant l'arrêté du 28 novembre 1995 fixant les conditions d'entreposage et de transport des produits de la pêche," *Journal Officiel de la République Tunisienne*, 2023. [Online]. Available: https://faolex.fao.org/docs/pdf/tun234799.pdf  
+[75] République Tunisienne, "Loi n° 2019-25 du 26 février 2019, relative à la sécurité sanitaire des denrées alimentaires et des aliments pour animaux," 2019. (Cited from the visas of [74]; not read directly.)  
+[76] A. D. Litch *et al.*, "Extended cold (battery backup) refrigerator," U.S. Patent 8 033 134 B2, Oct. 11, 2011. [Online]. Available: https://patents.google.com/patent/US8033134B2/en  
+[77] G. A. Ehlers, Sr., "Refrigeration monitor unit," U.S. Patent Appl. 2011/0130887 A1, Jun. 2, 2011. [Online]. Available: https://patents.google.com/patent/US20110130887A1/en  
+[78] B. M. Elwood, "Programmable electronic start-up delay for refrigeration units," U.S. Patent 6 119 469 A, Sep. 19, 2000. [Online]. Available: https://patents.google.com/patent/US6119469A/en  
+[79] D. T. Uhrich, "Method and apparatus for randomly delaying a restart of electrical equipment," U.S. Patent 4 749 881 A, Jun. 7, 1988. [Online]. Available: https://patents.google.com/patent/US4749881A/en  
+[80] R. Davis, L. Lewis, and A. Slade, "Control system and related methods for refrigeration and freezer units," U.S. Patent 6 354 093 B2, Mar. 12, 2002. [Online]. Available: https://patents.google.com/patent/US6354093B2/en  
+[81] A. Singh, T. J. Mathews, and S. T. Woodworth, "System and method for monitoring a condenser of a refrigeration system," U.S. Patent 7 490 477 B2, Feb. 17, 2009. [Online]. Available: https://patents.google.com/patent/US7490477B2/en  
+[82] H. M. Pham, "Refrigeration monitoring system and method," U.S. Patent 9 651 286 B2, May 16, 2017. [Online]. Available: https://patents.google.com/patent/US9651286B2/en  
+[83] H. Bessho *et al.*, "Thermal energy storage member and storage container using the same, and refrigerator using the same," U.S. Patent 10 823 477 B2, Nov. 3, 2020. [Online]. Available: https://patents.google.com/patent/US10823477B2/en  
+[84] Testo SE & Co., "Testo Saveris 2 – Fridge monitoring kit, Wi-Fi temperature data logger (0572 2103)," RS Components UK product page. [Online]. Available: https://uk.rs-online.com/web/p/data-loggers/1450238  
+[85] Danfoss, "Alsense Food Retail." [Online]. Available: https://www.danfoss.com/en/products/dcs/monitoring-and-services/alsense-food-retail  
+[86] CAREL Industries, "boss: HACCP certified supervision," Jan. 10, 2020. [Online]. Available: http://iot.carel.com/news-detail/-/asset_publisher/FWCUXAoY43Lv/content/boss-haccp-certified-supervision/10191  
+[87] Copeland, "Site Supervisor." [Online]. Available: https://www.copeland.com/en-gb/products/controls-monitoring-systems/facility-and-system-controls/site-supervisor  
+[88] Monnit Corp., "Cold chain temperature monitoring systems." [Online]. Available: https://www.monnit.com/temperature-monitoring/cold-chain  
+[89] Disruptive Technologies, "Cold storage monitoring solution." [Online]. Available: https://www.disruptive-technologies.com/cold-storage-solution
 <!-- REFERENCES:END -->
 
 </details>
