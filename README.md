@@ -2,7 +2,7 @@
 
 **A small box that watches a food cold room and tells the owner, in time, when the food or the machine is at risk.**
 
-[Report](docs/report/report.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md)
+[Report (PDF)](docs/report/report.pdf) · [Slides](docs/pitch/deck.pptx) · [User manual](docs/user_manual.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md)
 
 Team 7ARA YAGHORT · TSYP14 IEEE IAS Technical Challenge
 
@@ -37,8 +37,9 @@ Machine faults stay hidden until something breaks, and wasted energy goes unnoti
 - **Cost.** One avoided loss of stock worth 150 TND pays for the device.
 <!-- HEADLINE:END -->
 
-<!-- HERO: replace with docs/figures/ui_power_cut.png when available -->
-![During a power cut, ice packs keep the food below the safe limit for longer](results/fig5_pcm_power_cut.png)
+![The live view during a simulated power cut, counting down the food's safe time](docs/figures/ui_power_cut.png)
+
+*The live view during a simulated power cut. More: [normal](docs/figures/ui_normal.png), [power back](docs/figures/ui_power_back.png), [phone](docs/figures/ui_phone.png), and [ice packs during a cut](results/fig5_pcm_power_cut.png).*
 
 ## How it works
 
