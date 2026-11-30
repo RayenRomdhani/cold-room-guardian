@@ -99,12 +99,17 @@ The page does no analysis: it draws the `guardian/state` messages of the alert e
 (`docs/interfaces.md` 2.5). The Streamlit app stays as the analyst view (link in the footer).
 
 **Before going on stage** (10 minutes before). All terminals are in the project root with the
-virtual environment active; `.env` holds the private `MQTT_PREFIX` (section 1), the Telegram token
-and the chat id. An `MQTT_PREFIX` set in the terminal wins over `.env`.
+virtual environment active; `.env` holds the Telegram token and the chat id. An `MQTT_PREFIX` set
+in the terminal wins over `.env`.
+
+**Required: a private topic prefix.** `.env` must hold your own `MQTT_PREFIX` (section 1), never the
+default `coldroom/7ara`: on the public broker anyone could publish a fake `guardian/state` on the
+default prefix and the projector would show it. If `serve.py` prints a block of `!!!` saying
+"MQTT_PREFIX is the public default", stop and fix `.env` before going on stage.
 
 | Terminal | Command | What you should see |
 |---|---|---|
-| 1 | `python dashboard/web/serve.py` | `web view on http://localhost:8600 (live, prefix ...)` |
+| 1 | `python dashboard/web/serve.py` | `web view on http://localhost:8600 (live, prefix coldroom/7ara-...)` and no default-prefix warning |
 | 2 | `python dashboard/alert_engine.py --pcm 0 --no-maintenance` | `MQTT connected ... subscribed to .../guardian/data, .../twin/sensors, .../guardian/state/request` |
 | 3 | `python dashboard/telegram_bot.py --pcm 0` | then send `/status` from the phone: "no reading received yet" proves the bot works |
 
@@ -112,8 +117,23 @@ Then open http://localhost:8600 in the browser on the projector and press F11. T
 "Waiting for the first reading. Start the device or the digital twin." and "no data" next to
 "Room 1". It connects to the broker over secure WebSockets (`wss://broker.hivemq.com:8884/mqtt`,
 then `ws://broker.hivemq.com:8000/mqtt` if that fails; set `MQTT_WS_URL` in `.env` for another
-broker). Optional: start the Wokwi ESP32 in TWIN mode; the footer then says "Data from the
-ESP32." instead of "Data from the digital twin."
+broker). Each failed attempt (4 s timeout) moves on to the next URL and wraps around. Optional:
+start the Wokwi ESP32 in TWIN mode; the footer then says "Data from the ESP32." instead of "Data
+from the digital twin."
+
+What the page says when something is missing:
+
+- **"Connected, but no data."** (15 s after connecting, with no state message at all): the broker
+  works but `alert_engine.py` is not running, or uses another prefix. Start it (terminal 2), or
+  follow the "open the replay view" link.
+- **"Waiting for the first reading."**: the engine runs but nothing is published yet. Start the
+  publisher (terminal 4).
+- **"Broker not reachable."** (10 s without a connection): see the fallback below. After 20 s the
+  page switches by itself to the recorded run and says "Broker blocked on this network: showing
+  the recorded run." (with a "Try the live view again" link).
+- **After a page reload in live mode** the page needs the next state message: up to 1 s while data
+  flows, up to 5 s when the engine is idle (it repeats the state every 5 s). It shows "Connecting
+  to the room." meanwhile; this is normal.
 
 Start the engine, the bot and the page **before** the publisher: a listener that joins late
 misses the history the forecast learns from.

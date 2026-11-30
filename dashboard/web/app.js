@@ -8,10 +8,18 @@ const STALE_S = 20;              // same threshold as dashboard/web_state.py
 const UNREACHABLE_MS = 10000;    // same as dashboard/mqtt_feed.py
 const TEMP_MIN = -2;
 const TEMP_MAX = 12;
-const BAND_LO = 2;
-const BAND_HI = 4;
-const LIMIT = 8;
+// Fallback only: the engine sends the room's own values in msg.limits (web_state.py).
+const DEFAULT_LIMITS = { band_lo: 2, band_hi: 4, limit: 8 };
 const TRACE_H = 6 * 3600 * 1000;
+const NO_DATA_S = 15;            // connected to the broker but no state message at all
+const REPLAY_AFTER_S = 20;       // offline this long: switch to the recorded run if serve.py has one
+
+/** Target band and food limit (degC) of the room, from the last state message. */
+function limits() {
+  const l = S.msg && S.msg.limits;
+  const ok = (v) => typeof v === "number" && Number.isFinite(v);
+  return l && ok(l.band_lo) && ok(l.band_hi) && ok(l.limit) ? l : DEFAULT_LIMITS;
+}
 
 const DEFAULTS = {
   mode: "live",
@@ -28,6 +36,7 @@ const S = {
   source: "live",
   conn: "connecting",          // connecting | live | reconnecting | offline
   downSince: performance.now(),
+  liveSince: null,
   msg: null,
   lastAt: 0,
   mode: "temp",                // temp | cut
@@ -47,6 +56,7 @@ function tms(iso) {
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
 }
 function clock(ms) {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";   // never a fake 00:00
   const d = new Date(ms);
   return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
@@ -162,6 +172,7 @@ function drawScale(msg) {
   const r = msg && msg.readings;
   const cut = msg && msg.cut;
   if (!r) return;
+  const { band_lo: BAND_LO, band_hi: BAND_HI, limit: LIMIT } = limits();
   if (!cut) {
     const x = (v) => clamp((v - TEMP_MIN) / (TEMP_MAX - TEMP_MIN), 0, 1) * W;
     span(parts.band, x(BAND_LO), x(BAND_HI), W);
@@ -169,11 +180,11 @@ function drawScale(msg) {
     hide(parts.range, true);
     place(parts.bandAnchor, x(BAND_HI), W);      // outside the band: the markers live inside it
     parts.bandAnchor.classList.remove("align-start", "align-end");
-    parts.bandLabel.textContent = "target 2 to 4 °C";
+    parts.bandLabel.textContent = `target ${fmt(BAND_LO, 0)} to ${fmt(BAND_HI, 0)} °C`;
     const near = (v) => v > BAND_HI - 0.2 && v < BAND_HI + 2.5;   // a marker sits on the label
     hide(parts.bandAnchor, near(r.T_room) || near(r.T_food));
     place(parts.limit, x(LIMIT), W);
-    parts.limitLabel.textContent = "8 °C limit";
+    parts.limitLabel.textContent = `${fmt(LIMIT, 0)} °C limit`;
     hide(parts.limit, false);
     place(parts.air, x(r.T_room), W);
     parts.airLabel.textContent = `air ${fmt(r.T_room)} °C`;
@@ -182,7 +193,8 @@ function drawScale(msg) {
     parts.limit.classList.toggle("is-crowded", Math.abs(x(r.T_room) - x(LIMIT)) < 150 ||
                                                x(LIMIT) > W - 110);
     scaleEl.setAttribute("aria-label",
-      `Scale from ${fmt(TEMP_MIN, 0)} to ${TEMP_MAX} °C with the 2 to 4 °C target and the 8 °C limit. ` +
+      `Scale from ${fmt(TEMP_MIN, 0)} to ${TEMP_MAX} °C with the ${fmt(BAND_LO, 0)} to ${fmt(BAND_HI, 0)} °C ` +
+      `target and the ${fmt(LIMIT, 0)} °C limit. ` +
       `Air ${fmt(r.T_room)} °C, food ${fmt(r.T_food)} °C.`);
     return;
   }
@@ -205,7 +217,7 @@ function drawScale(msg) {
   hide(parts.bandAnchor, safe === null || x(safe) - x(t0) < 140 || x(now) - x(t0) < 150);
   if (exp !== null) {
     place(parts.limit, x(exp), W);
-    parts.limitLabel.textContent = cut.basis === "air" ? "air at 8 °C, expected" : "food at 8 °C, expected";
+    parts.limitLabel.textContent = `${cut.basis === "air" ? "air" : "food"} at ${fmt(LIMIT, 0)} °C, expected`;
     parts.limit.classList.toggle("align-end", x(exp) > W - 220);
     parts.limit.classList.remove("is-crowded");
     hide(parts.limit, false);
@@ -218,7 +230,7 @@ function drawScale(msg) {
   scaleEl.setAttribute("aria-label",
     `Time scale from the cut at ${clock(t0)}. Now ${clock(now)}.` +
     (safe !== null ? ` Food safe until ${clock(safe)}.` : "") +
-    (exp !== null ? ` Expected to reach 8 °C at ${clock(exp)}.` : ""));
+    (exp !== null ? ` Expected to reach ${fmt(LIMIT, 0)} °C at ${clock(exp)}.` : ""));
 }
 
 function setMode(mode) {
@@ -267,6 +279,7 @@ function appendTrace(msg) {
 function drawTrace() {
   const box = $("trace");
   const W = box.clientWidth || 600;
+  const { band_lo: BAND_LO, band_hi: BAND_HI, limit: LIMIT } = limits();
   const H = box.clientHeight || 200;
   box.textContent = "";
   const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img",
@@ -411,7 +424,10 @@ function drawFigure(msg) {
 function viewStatus() {
   const age = (performance.now() - S.lastAt) / 1000;
   if (S.conn === "offline" && (!S.msg || age > STALE_S)) return "offline";
-  if (!S.msg) return "connecting";
+  if (!S.msg) {
+    const live = S.conn === "live" && S.liveSince !== null;
+    return live && (performance.now() - S.liveSince) / 1000 > NO_DATA_S ? "no-data" : "connecting";
+  }
   if (age > STALE_S) return "client-stale";
   return S.msg.status;
 }
@@ -425,25 +441,36 @@ function render() {
   page.classList.toggle("is-alarm", status === "alarm");
   page.classList.toggle("is-warning", status === "warning");
   page.classList.toggle("is-stale", status === "stale" || status === "client-stale");
-  page.classList.toggle("is-offline", status === "offline" || status === "connecting");
+  page.classList.toggle("is-offline", ["offline", "connecting", "no-data"].includes(status));
   page.classList.toggle("is-flowing", Boolean(flowing));
   page.classList.toggle("has-readings", Boolean(msg && msg.readings));
 
   const head = $("headline");
   const detail = $("detail");
   detail.textContent = "";
+  const replayLink = () => {
+    const a = document.createElement("a");
+    a.href = "?source=replay";
+    a.className = "strong-link";
+    a.textContent = "open the replay view";
+    return a;
+  };
   if (status === "offline") {
     if (S.source === "replay") {
       head.textContent = "Replay not reachable.";
       detail.textContent = "Start it with: python dashboard/web/serve.py --replay data/generated/power_cut.csv";
+    } else if (S.config.replay_available) {
+      head.textContent = "Broker not reachable.";
+      const left = Math.max(0, Math.ceil(REPLAY_AFTER_S - (performance.now() - S.downSince) / 1000));
+      detail.append("Check the internet connection, or ", replayLink(),
+        `. The recorded run opens by itself in ${left} s.`);
     } else {
       head.textContent = "Broker not reachable.";
-      detail.append("Check the internet connection, or ");
-      const a = document.createElement("a");
-      a.href = "?source=replay";
-      a.textContent = "open the replay view";
-      detail.append(a, ".");
+      detail.append("Check the internet connection, or ", replayLink(), ".");
     }
+  } else if (status === "no-data") {
+    head.textContent = "Connected, but no data.";
+    detail.append("Start alert_engine.py and the publisher, or ", replayLink(), ".");
   } else if (status === "connecting") {
     head.textContent = "Connecting to the room.";
     detail.textContent = "The first reading appears in a few seconds.";
@@ -452,12 +479,13 @@ function render() {
     const t = msg.timestamp ? ` from ${clock(tms(msg.timestamp))}` : "";
     detail.textContent = `The last values${t} are shown in grey. Check that the device and the alert engine are running.`;
   } else {
-    head.textContent = msg.headline;
-    detail.textContent = msg.detail;
+    head.textContent = msg.headline ?? "";
+    detail.textContent = msg.detail ?? "";
   }
 
   $("live-word").textContent = {
     offline: "offline", connecting: "connecting", "client-stale": "no data", stale: "no data",
+    "no-data": "no data",
   }[status] || (S.source === "replay" ? (msg && msg.replay && msg.replay.ended ? "replay ended" : "replay") : "live");
   if (msg && msg.room_name) $("room").textContent = msg.room_name;
   $("clock").textContent = msg && msg.timestamp ? clock(tms(msg.timestamp)) : "";
@@ -501,7 +529,7 @@ function onAlert(a) {
 // ---------------------------------------------------------------- connections
 function setConn(c) {
   if (c !== "live" && S.conn === "live") S.downSince = performance.now();
-  if (c === "live") S.downSince = null;
+  if (c === "live") { S.downSince = null; if (S.conn !== "live") S.liveSince = performance.now(); }
   S.conn = c;
   render();
 }
@@ -511,18 +539,21 @@ function startMqtt(cfg) {
   const urls = cfg.broker_urls && cfg.broker_urls.length ? cfg.broker_urls : DEFAULTS.broker_urls;
   const topicState = `${cfg.prefix}/guardian/state`;
   const topicAlerts = `${cfg.prefix}/guardian/alerts`;
+  // One client per attempt, no built-in reconnect: every failure moves on to the next URL
+  // (wss 8884, ws 8000, ...) and wraps around, so a port blocked on the venue network costs one
+  // 4 s timeout, not a minute of retries on the same port.
   let idx = 0;
-  let everConnected = false;
-  let failures = 0;
-  let client = null;
+  let attempt = 0;
   const connect = () => {
-    client = window.mqtt.connect(urls[idx], {
+    const mine = ++attempt;
+    const url = urls[idx];
+    S.brokerUrl = url;
+    const client = window.mqtt.connect(url, {
       clientId: `crg-web-${Math.random().toString(16).slice(2, 10)}`,
-      clean: true, keepalive: 30, connectTimeout: 8000, reconnectPeriod: 2000,
+      clean: true, keepalive: 30, connectTimeout: 4000, reconnectPeriod: 0,
     });
     client.on("connect", () => {
-      everConnected = true;
-      failures = 0;
+      if (mine !== attempt) return;
       client.subscribe([topicState, topicAlerts], { qos: 0 });
       client.publish(`${cfg.prefix}/guardian/state/request`, "{}", { qos: 0 });
       setConn("live");
@@ -532,18 +563,17 @@ function startMqtt(cfg) {
       try { obj = JSON.parse(new TextDecoder().decode(payload)); } catch { return; }
       if (topic === topicState) onState(obj); else if (topic === topicAlerts) onAlert(obj);
     });
+    let done = false;
     const down = () => {
+      if (done || mine !== attempt) return;        // close and error can both fire
+      done = true;
       if (S.conn === "live") setConn("reconnecting");
-      failures += 1;
-      if (!everConnected && failures >= 2 && idx < urls.length - 1) {
-        client.end(true);
-        idx += 1;
-        failures = 0;
-        connect();
-      }
+      client.end(true);
+      idx = (idx + 1) % urls.length;
+      setTimeout(connect, 1000);
     };
     client.on("close", down);
-    client.on("error", () => {});
+    client.on("error", down);
   };
   connect();
 }
@@ -561,6 +591,12 @@ function watchdog() {
       performance.now() - S.downSince > UNREACHABLE_MS) {
     S.conn = "offline";
   }
+  // Broker blocked for 20 s and serve.py can play the recorded run: switch to it, and say so.
+  if (S.source === "live" && S.conn === "offline" && S.config.replay_available && S.downSince !== null &&
+      performance.now() - S.downSince > REPLAY_AFTER_S * 1000) {
+    location.replace("?source=replay&reason=broker");
+    return;
+  }
   render();
 }
 
@@ -573,6 +609,15 @@ async function main() {
   S.config = cfg;
   const asked = new URLSearchParams(location.search).get("source");
   S.source = asked === "replay" || asked === "live" ? asked : (cfg.mode === "replay" ? "replay" : "live");
+  if (S.source === "replay" && new URLSearchParams(location.search).get("reason") === "broker") {
+    const note = $("notice");
+    note.append("Broker blocked on this network: showing the recorded run. ");
+    const back = document.createElement("a");
+    back.href = "?source=live";
+    back.textContent = "Try the live view again";
+    note.append(back, ".");
+    note.hidden = false;
+  }
   $("analyst-link").href = cfg.analyst_url;
   $("haccp-link").href = cfg.haccp_url;
   buildTempTicks();

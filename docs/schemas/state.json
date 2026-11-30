@@ -98,6 +98,16 @@
         "mains": {"type": "array", "items": {"enum": [0, 1]}}
       }
     },
+    "limits": {
+      "type": "object",
+      "description": "optional (added after v1.4 first release): the room's thermostat target band and the food limit, degC",
+      "required": ["band_lo", "band_hi", "limit"],
+      "properties": {
+        "band_lo": {"type": "number"},
+        "band_hi": {"type": "number"},
+        "limit": {"type": "number", "description": "headline food limit (8 degC)"}
+      }
+    },
     "replay": {"type": "object", "description": "optional: added by serve.py in replay mode (file, speed, ended)"}
   },
   "additionalProperties": true

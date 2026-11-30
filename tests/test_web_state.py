@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import logging
 import threading
 import time
 from pathlib import Path
@@ -59,6 +60,7 @@ def test_normal_state_is_schema_valid(run_df) -> None:
     msg = build(run_df, 2.0, with_history=True)
     validate(msg)
     assert msg["status"] == "normal" and msg["headline"] == "Food is safe." and msg["cut"] is None
+    assert msg["limits"] == {"band_lo": 2.0, "band_hi": 4.0, "limit": 8.0}
     assert "°C" in msg["detail"] and msg["readings"]["mains_ok"] is True
     h = msg["history"]
     assert len(h["t"]) == len(h["air"]) == len(h["food"]) == len(h["mains"])
@@ -169,7 +171,8 @@ def test_config_json_never_contains_secrets(monkeypatch) -> None:
     monkeypatch.setenv("MQTT_PREFIX", "coldroom/7ara-test")
     cfg = serve.page_config(env_path=None)
     text = json.dumps(cfg)
-    assert set(cfg) == {"mode", "prefix", "broker_urls", "replay_url", "haccp_url", "analyst_url", "replay"}
+    assert set(cfg) == {"mode", "prefix", "broker_urls", "replay_url", "haccp_url", "analyst_url", "replay",
+                        "replay_available"}
     assert cfg["prefix"] == "coldroom/7ara-test"
     assert cfg["broker_urls"][0] == "wss://broker.hivemq.com:8884/mqtt"
     for v in SECRETS.values():
@@ -192,6 +195,36 @@ def test_config_json_never_contains_secrets(monkeypatch) -> None:
         assert r.status == 200 and r.getheader("Content-Type").startswith("text/javascript")
     finally:
         srv.shutdown()
+        app.close()
+
+
+def test_default_prefix_warning_and_replay_available(monkeypatch) -> None:
+    """The public default prefix is flagged loudly; a private one is not. The page learns whether
+    this server can play a recorded run (to switch to it when the broker is blocked)."""
+    from dashboard.mqtt_feed import DEFAULT_PREFIX
+    warn = serve.default_prefix_warning(DEFAULT_PREFIX)
+    assert warn and "public default" in warn and "secrets.token_hex" in warn
+    assert serve.default_prefix_warning("coldroom/7ara-3f9c1a2b") is None
+    monkeypatch.setenv("MQTT_PREFIX", "coldroom/7ara-test")
+    assert serve.page_config(env_path=None)["replay_available"] is False
+    assert serve.page_config(env_path=None, replay_available=True)["replay_available"] is True
+    assert serve.page_config({"file": "x.csv", "speed": 60.0}, env_path=None)["replay_available"] is True
+
+
+def test_client_disconnect_is_not_an_error(caplog) -> None:
+    """A page that goes away mid-request is logged at debug level, without a traceback."""
+    app = serve.App(live=False)
+    srv = serve.make_server(app, port=0)
+    try:
+        caplog.set_level(logging.DEBUG, logger="serve")
+        try:
+            raise ConnectionResetError("client closed")
+        except ConnectionResetError:
+            srv.handle_error(None, ("127.0.0.1", 50000))
+        assert any("went away" in r.getMessage() and r.levelno == logging.DEBUG for r in caplog.records)
+        assert not any(r.exc_info for r in caplog.records)
+    finally:
+        srv.server_close()
         app.close()
 
 

@@ -257,13 +257,19 @@ def headline(df: pd.DataFrame, alerts: Sequence[Alert], k: state.Kpis, cut: dict
 
 
 # =============== message ===============
+def room_limits() -> dict:
+    """Thermostat target band and the food limit (degC), so the page draws the room's own values."""
+    return {"band_lo": float(ROOM.T_set - ROOM.band), "band_hi": float(ROOM.T_set + ROOM.band),
+            "limit": float(LIMITS.T_high)}
+
+
 def waiting_state(room: str = state.ROOM_DEFAULT, source: str = "none") -> dict:
     """State before the first reading."""
     return {"v": SCHEMA_VERSION, "timestamp": None, "room": room, "room_name": room_name(room),
             "source": source, "status": "stale", "stale_reason": "no_data",
             "headline": "Waiting for the first reading.",
             "detail": "Start the device or the digital twin.", "age_s": None,
-            "readings": None, "cut": None, "alerts": [], "history": None}
+            "readings": None, "cut": None, "alerts": [], "history": None, "limits": room_limits()}
 
 
 def build_state(df: pd.DataFrame, alerts: Sequence[Alert], *, band: Band, pcm_kg: float,
@@ -298,4 +304,4 @@ def build_state(df: pd.DataFrame, alerts: Sequence[Alert], *, band: Band, pcm_kg
             "source": source, "status": status, "stale_reason": stale_reason, "headline": head,
             "detail": detail, "age_s": _r(age_s, 1), "readings": readings, "cut": cut,
             "alerts": alert_items(alerts, df, food),
-            "history": history(df, food) if with_history else None}
+            "history": history(df, food) if with_history else None, "limits": room_limits()}

@@ -52,5 +52,10 @@
       "summary": "Power cut. Food safe until 05:29."
     }
   ],
-  "history": null
+  "history": null,
+  "limits": {
+    "band_lo": 2.0,
+    "band_hi": 4.0,
+    "limit": 8.0
+  }
 }

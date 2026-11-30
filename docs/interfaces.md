@@ -173,6 +173,8 @@ new frame, **at most once per second**, and every 5 s while nothing arrives. QoS
 | alerts | the last 10 alert records, newest first: `id`, `time`, `type`, `severity`, `message` and a short owner line `summary` |
 | history | null, or the last 6 h averaged per minute: `t0`, `step_s` (60), `t` (seconds from `t0`), `air`, `food`, `mains`. Sent every 30 s and in the next state after any message on `{prefix}/guardian/state/request` (the page sends `{}` there when it connects) |
 
+`limits` (optional, additive) gives the room's own `band_lo`, `band_hi` (thermostat target,
+°C) and `limit` (food limit, 8 °C), so the page draws them instead of fixed values.
 `serve.py --replay` adds an optional `replay` object (`file`, `speed`, `ended`). Readers must ignore
 fields they do not know.
 

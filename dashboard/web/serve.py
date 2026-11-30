@@ -49,7 +49,7 @@ from coldroom.alerts import Deduplicator  # noqa: E402
 from dashboard import state  # noqa: E402
 from dashboard.alert_engine import AlertEngine  # noqa: E402
 from dashboard.analysis import CASES, Analyzer  # noqa: E402
-from dashboard.mqtt_feed import broker_settings  # noqa: E402
+from dashboard.mqtt_feed import DEFAULT_PREFIX, broker_settings  # noqa: E402
 
 LOG = logging.getLogger("serve")
 PORT = 8600
@@ -67,14 +67,32 @@ _FIELDS = ("T_room", "T_evap", "T_cond", "door_open", "current_A", "compressor_o
 
 
 # =============== config ===============
-def page_config(replay: dict | None = None, env_path: Path | None = ROOT / ".env") -> dict:
-    """``/config.json``: public settings only (broker URLs, prefix, links, replay info)."""
+def page_config(replay: dict | None = None, env_path: Path | None = ROOT / ".env",
+                replay_available: bool = False) -> dict:
+    """``/config.json``: public settings only (broker URLs, prefix, links, replay info).
+
+    ``replay_available``: this server can play a recorded run (``--replay`` or the default file),
+    so the page may switch to it by itself when the broker stays unreachable.
+    """
     env = broker_settings(env_path)
     ws = os.getenv("MQTT_WS_URL")
     urls = [u.strip() for u in ws.split(",") if u.strip()] if ws else list(HIVEMQ_WS)
     return {"mode": "replay" if replay else "live", "prefix": env.prefix, "broker_urls": urls,
             "replay_url": "replay/events", "haccp_url": "haccp.csv",
-            "analyst_url": os.getenv("ANALYST_URL") or ANALYST_URL, "replay": replay}
+            "analyst_url": os.getenv("ANALYST_URL") or ANALYST_URL, "replay": replay,
+            "replay_available": bool(replay or replay_available)}
+
+
+def default_prefix_warning(prefix: str) -> str | None:
+    """Loud warning text when the topic prefix is the public default (anyone can publish on it)."""
+    if prefix != DEFAULT_PREFIX:
+        return None
+    return ("\n" + "!" * 78 + "\n"
+            f"  MQTT_PREFIX is the public default '{DEFAULT_PREFIX}'. Anyone on the public broker can\n"
+            "  publish a fake guardian/state on it and the page will show it. Before the pitch,\n"
+            "  set a private prefix in .env (see dashboard/README.md, section 1):\n"
+            "    python -c \"import secrets; print('coldroom/7ara-' + secrets.token_hex(4))\"\n"
+            + "!" * 78)
 
 
 # =============== SSE hub ===============
@@ -358,10 +376,19 @@ class Handler(SimpleHTTPRequestHandler):
                     chunk = ": keepalive\n\n"
                 self.wfile.write(chunk.encode("utf-8"))
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
-            pass
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as exc:
+            LOG.debug("replay stream to %s closed: %s", self.address_string(), type(exc).__name__)
+            self.close_connection = True
         finally:
             self.app.hub.leave(q)
+
+    def handle_one_request(self) -> None:
+        """A page that disconnects mid-request is normal (reload, closed tab): debug log only."""
+        try:
+            super().handle_one_request()
+        except (ConnectionError, TimeoutError) as exc:
+            LOG.debug("client %s went away: %s", self.address_string(), type(exc).__name__)
+            self.close_connection = True
 
 
 class App:
@@ -386,7 +413,7 @@ class App:
         info = None
         if self.replay_path is not None:
             info = {"file": self.replay_path.name, "speed": self._replay_args["speed"]}
-        return page_config(info)
+        return page_config(info, replay_available=DEFAULT_REPLAY.exists())
 
     def ensure_replay(self) -> Replay | None:
         """The replay (created and started on first use, default file when none was given)."""
@@ -418,9 +445,22 @@ class App:
             self.live.stop()
 
 
+class Server(ThreadingHTTPServer):
+    """HTTP server where a page that goes away (reload, closed tab, SSE stream cut) is not an error."""
+
+    daemon_threads = True
+
+    def handle_error(self, request, client_address) -> None:
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionError, TimeoutError)):
+            LOG.debug("client %s went away: %s", client_address[0], type(exc).__name__)
+            return
+        super().handle_error(request, client_address)
+
+
 def make_server(app: App, host: str = "127.0.0.1", port: int = PORT) -> ThreadingHTTPServer:
     """HTTP server for ``app`` (``port`` 0 picks a free port, for tests)."""
-    srv = ThreadingHTTPServer((host, port), partial(Handler, app=app))
+    srv = Server((host, port), partial(Handler, app=app))
     srv.daemon_threads = True
     return srv
 
@@ -446,6 +486,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     srv = make_server(app, args.host, args.port)
     mode = f"replay of {args.replay} at x{args.speed:g}" if args.replay else f"live, prefix {broker_settings().prefix}"
     LOG.info("web view on http://localhost:%d (%s)", srv.server_address[1], mode)
+    warning = default_prefix_warning(broker_settings().prefix)
+    if warning and not args.replay:
+        LOG.warning(warning)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
