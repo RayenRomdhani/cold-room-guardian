@@ -1,0 +1,13 @@
+# Streamlit settings for `streamlit run dashboard/app.py` started from the project root.
+[theme]
+base = "light"
+primaryColor = "#0072B2"
+backgroundColor = "#F6F7F9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#111111"
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
