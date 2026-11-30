@@ -189,6 +189,7 @@ def build():
     prs.slide_width, prs.slide_height = W, H
     prs.core_properties.title = "Cold-Room Guardian"
     prs.core_properties.author = "Team 7ARA YAGHORT"
+    prs.core_properties.last_modified_by = "Team 7ARA YAGHORT"
     prs.core_properties.subject = "TSYP14 IEEE IAS Technical Challenge, pitch"
     TOTAL = 13
     n = 0

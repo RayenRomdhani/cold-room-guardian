@@ -775,11 +775,11 @@ KEY_ROWS = (
     ("Restart peak, simultaneous", "restart_peak_simultaneous_A", "{:.1f}"),
     ("Restart peak, staggered", "restart_peak_staggered_A", "{:.1f}"),
     ("Later peak, staggered restart + staggered defrost", "restart_peak_later_staggered_defrost_A", "{:.1f}"),
-    ("Payback, poster unit (ASSUMPTIONS)", "impact_poster_unit_payback_months", "{:.1f}"),
+    ("Payback, Phase 1 poster unit (superseded ASSUMPTIONS)", "impact_poster_unit_payback_months", "{:.1f}"),
     ("Payback, twin room (saving is an upper bound)", "impact_twin_room_payback_months", ">= {:.1f}"),
     ("Break-even stock value per cut", "break_even_stock_value_TND", "{:.0f}"),
     ("First-order fit RMSE on literature curves (min)", "bench_fit_rmse_min_C", "{:.2f}"),
-    ("First-order fit RMSE on literature curves (max)", "bench_fit_rmse_max_C", "{:.2f}"),
+    ("First-order fit RMSE on literature curves (max, ice curves)", "bench_fit_rmse_max_C", "{:.2f}"),
 )
 
 

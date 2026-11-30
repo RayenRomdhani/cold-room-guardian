@@ -1,4 +1,6 @@
-# Cold-Room Guardian — Interface contract (v1.2, 29 Nov 2026; v1.1 adds optional alert fields, v1.2 adds the optional ambient `T_out`; v1.4, 30 Nov, adds the `guardian/state` topic for the web view)
+# Cold-Room Guardian — Interface contract (v1.4, 30 Nov 2026)
+
+Versions: v1.1 adds optional alert fields, v1.2 (29 Nov) adds the optional ambient `T_out`, v1.4 (30 Nov) adds the `guardian/state` topic for the web view.
 
 Who uses this: the dashboard + Telegram team (Streamlit), the firmware (ESP32 / Wokwi) and the
 digital twin. If everyone sticks to this page, the pieces plug together without waiting on each other.

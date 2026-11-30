@@ -40,11 +40,11 @@ Each alert arrives as a Telegram message and appears in the alert feed on the li
 | Door alarm (`door_alarm`) | Orange | "Warning: cold room door open for [N] minutes. Current temperature: [T] °C." It is raised when the door stays open more than 120 seconds. | Close the door. |
 | Dirty condenser (`maintenance_fouled_condenser`) | Orange | "Maintenance alert: the compressor is running longer than normal. Possible dirty condenser." | Clean the condenser coil. |
 | Possible refrigerant leak (`maintenance_refrigerant_leak`) | Orange | "Maintenance alert: the cold room is cooling more slowly than normal. Possible refrigerant leak." | Contact a technician. |
-| Power back (`power_back`) | Green | "Power is back at [time]. Restarting equipment step by step. Maximum temperature reached: [T] °C." | Check that the room temperature goes back down. |
+| Power back (`power_back`) | Green | "Power is back at [time] after [N] min without power. Restarting equipment step by step. Highest air temperature: [T] °C." | Check that the room temperature goes back down. |
 
 The same alert is not repeated for the same room until 15 minutes have passed or the situation has changed.
 
-The two maintenance alerts are hints, not diagnoses. In the simulated tests a dirty condenser was found in 100 % of runs, and a refrigerant leak in 47.5 % of runs. A technician should confirm either one.
+The two maintenance alerts are hints, not diagnoses. In the simulated tests a dirty condenser was found in every run (40/40). A refrigerant leak was found in 19/20 runs when it started at noon, but in 0/20 when it started at midnight (20/20 within 48 h). A technician should confirm either one.
 
 ### Reading the live view
 

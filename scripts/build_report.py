@@ -42,6 +42,8 @@ ROOT = Path(__file__).resolve().parents[1]
 MD = ROOT / "docs" / "report" / "report.md"
 DOCX = ROOT / "docs" / "report" / "report.docx"
 PDF = ROOT / "docs" / "report" / "report.pdf"
+#: Line under the title of report.md for GitHub readers only; not copied into the docx.
+PDF_LINK = "Formatted version with figures:"
 REF_MAP = ROOT / "data" / "literature" / "ref_map.csv"
 # references added after [63] for the report (standards, patents, products); same columns as ref_map
 REF_EXTRA = ROOT / "docs" / "report" / "refs_extra.csv"
@@ -167,6 +169,7 @@ def setup_document() -> Document:
     r.font.size = Pt(8)
     r.font.color.rgb = RGBColor(0x60, 0x60, 0x60)
     add_page_field(fpar)
+    doc.core_properties.author = doc.core_properties.last_modified_by = "Team 7ARA YAGHORT"
     return doc
 
 
@@ -293,7 +296,7 @@ def build(text: str) -> Document:
     while i < len(lines):
         ln = lines[i]
         s = ln.strip()
-        if s.startswith("<!--"):
+        if s.startswith("<!--") or s.startswith(PDF_LINK):
             flush(); i += 1; continue
         if s.startswith(":::"):
             flush()

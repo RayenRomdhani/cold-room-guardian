@@ -190,9 +190,9 @@ element, with the fields in the order of that element's `dump()` method in the c
 The three scopes show the Vmax probe of each SCT-013 case, with the max and min values on
 (scope flags 4354 = plots format + voltage + max + min).
 
-## Manual check (TODO for the team)
+## Manual check procedure
 
-Not done yet. No CircuitJS reading is claimed in this README.
+This check has not been run yet; no CircuitJS reading is claimed here.
 
 1. Open the link above in a desktop browser. The circuit should load with three SCT-013 copies
    on the top row and the mains, door and 1-Wire circuits on the bottom row. If a part is missing
@@ -205,6 +205,6 @@ Not done yet. No CircuitJS reading is claimed in this README.
 5. Door: the GPIO15 readout shows 0 V (reed closed). Click the switch: 3.3 V.
 6. 1-Wire: the GPIO4 readout shows 3.3 V. Click the switch: 0 V. Hover over the 4.7 kΩ resistor:
    about 0.70 mA.
-7. Record the readings and a screenshot as `firmware/circuit/circuitjs_check.png`
-   (TODO (team)). If a reading differs from the table by more than a few mV, check the element
+7. Record the readings and a screenshot as `firmware/circuit/circuitjs_check.png`.
+   If a reading differs from the table by more than a few mV, check the element
    line in the text file against the table above before changing any value.

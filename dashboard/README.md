@@ -34,7 +34,8 @@ where anything is computed.
 ## 1. Run it
 
 All commands are run from the project root, in the project's virtual environment
-(`.venv\Scripts\activate` on Windows). Copy `.env.example` to `.env` first. The MQTT broker and
+(`.venv\Scripts\activate` on Windows). `.env` is only needed for live MQTT and Telegram; replay
+works without it. For the live chain, copy `.env.example` to `.env` first. The MQTT broker and
 topic prefix are read from `.env` by all four programs (publisher, engine, bot, dashboard).
 
 **Use a private topic prefix.** The demo broker is public: anyone who knows the prefix can read
@@ -49,6 +50,7 @@ If the Wokwi ESP32 is used, set the same value in `#define MQTT_PREFIX` of your 
 the sketch.
 
 ```
+python dashboard/web/serve.py --replay data/samples/power_cut_pcm_3kg.csv --speed 300   # replay, no .env needed
 python dashboard/web/serve.py                                       # live view, http://localhost:8600
 streamlit run dashboard/app.py                                      # analyst view (opens the browser)
 python dashboard/alert_engine.py --pcm 0 --no-maintenance           # alerts -> guardian/alerts
@@ -202,7 +204,7 @@ history the forecast learns from.
 | ~2:40 | phone | wait | Countdown: **Food safe until HH:MM** (the lower end of the tested range), "x h y min left · expected HH:MM", "Range HH:MM to HH:MM (covered 15/16 test cuts)". **Telegram** buzzes: "Power cut detected at 02:30. Estimated safe time: ... Keep the door closed." plus "To be safe, plan for HH:MM (lower end of the tested range; covered 15/16 test cuts)." |
 | ~3:00 | phone | send `/status` | Bot replies: room air, estimated food temperature, outside temperature, "Food safe until ..." |
 | ~3:00-3:30 | speaker | point at the chart | Room air (blue) climbs past the 8 °C line while the estimated food (purple) stays far below it, which is why the countdown is about the food |
-| ~3:30 | nothing to click | power returns (simulated 03:30) | Banner **Power back**, countdown gone, compressor ON, alert feed shows "Power is back ... Maximum temperature reached ...". Telegram receives the same message |
+| ~3:30 | nothing to click | power returns (simulated 03:30) | Banner **Power back**, countdown gone, compressor ON, alert feed shows "Power is back at 03:30 after 60 min without power ... Highest air temperature ...". Telegram receives the same message |
 | after | scroll down | show the **HACCP daily log** and click **Download** | One row per day: min/max/mean, door openings, power cuts with minutes, alerts sent |
 
 The approximate times assume `--speed 60` (one simulated minute per second). If time is short,

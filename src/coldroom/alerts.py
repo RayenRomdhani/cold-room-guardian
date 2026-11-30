@@ -18,8 +18,8 @@ on a growing frame gives the same records (same ids) again; :class:`Deduplicator
 has already seen.
 
 Message wording: the Group 4 brief (Dashboard and Telegram Alerts, Step 2, written in English),
-with the key value filled in. Texts the brief has no wording for are listed in
-:data:`PENDING_WORDING` ("team wording pending").
+with the key value filled in. Texts written by the team because the brief has none are listed
+in :data:`TEAM_WORDING`.
 """
 from __future__ import annotations
 
@@ -66,11 +66,10 @@ MESSAGES: dict[str, str] = {
     "power_cut": "Power cut detected at {clock}. Estimated safe time: {safe}. Keep the door closed.",
     "safe_time_low": "Warning: about {left:.0f} minutes of safe time left. Move the most sensitive "
                      "products to another cold storage if possible.",
-    "power_back": "Power is back at {clock}. Restarting equipment step by step. "
-                  "Maximum temperature reached: {T:.1f} °C.",
+    "power_back": "Power is back at {clock} after {minutes:.0f} min without power. Restarting "
+                  "equipment step by step. Highest air temperature: {T:.1f} °C.",
     "maintenance_fouled_condenser": "Maintenance alert: the compressor is running {longer} than "
                                     "normal. Possible dirty condenser. Please clean the condenser coil.",
-    # team wording pending: the Group 4 brief has no refrigerant-leak message.
     "maintenance_refrigerant_leak": "Maintenance alert: the cold room is cooling more slowly than "
                                     "normal. Possible refrigerant leak. Please contact a technician.",
     "no_cooling": "Urgent: power is present but the compressor is not cooling. Temperature rising. "
@@ -78,12 +77,11 @@ MESSAGES: dict[str, str] = {
 }
 
 #: Safe-time text of the power_cut message: the brief's "2 h 40 min" plus the clock time it
-#: runs to (team wording pending for the "(safe until ...)" part), or "more than N h".
+#: runs to, or "more than N h".
 SAFE_UNTIL = "{hm} (safe until {until})"
 SAFE_BEYOND = "more than {hours:.0f} h"
 
 #: Power cut whose safe time cannot be estimated (no history, too few samples).
-#: team wording pending: the Group 4 brief only has the message with an estimate.
 POWER_CUT_NO_ESTIMATE = ("Power cut detected at {clock}. Safe time cannot be estimated yet. "
                          "Keep the door closed.")
 
@@ -92,16 +90,16 @@ ACTIONS: dict[str, str] = {
     "door_alarm": "Close the door.",
     "power_cut": "Keep the door closed.",
     "safe_time_low": "Move the most sensitive products to another cold storage if possible.",
-    "power_back": "Check that the room temperature goes back down.",   # team wording pending
+    "power_back": "Check that the room temperature goes back down.",
     "maintenance_fouled_condenser": "Clean the condenser coil.",
-    "maintenance_refrigerant_leak": "Contact a technician.",           # team wording pending
+    "maintenance_refrigerant_leak": "Contact a technician.",
     "no_cooling": "Contact a technician.",
 }
 
-#: Texts written here because the Group 4 brief has none ("team wording pending").
-PENDING_WORDING = ("MESSAGES['maintenance_refrigerant_leak']", "POWER_CUT_NO_ESTIMATE",
-                   "SAFE_UNTIL '(safe until ...)'", "SAFE_BEYOND", "ACTIONS['power_back']",
-                   "ACTIONS['maintenance_refrigerant_leak']")
+#: Texts written by the team because the Group 4 brief has none.
+TEAM_WORDING = ("MESSAGES['maintenance_refrigerant_leak']", "POWER_CUT_NO_ESTIMATE",
+                "SAFE_UNTIL '(safe until ...)'", "SAFE_BEYOND", "ACTIONS['power_back']",
+                "ACTIONS['maintenance_refrigerant_leak']")
 
 
 @dataclass(frozen=True)
@@ -320,10 +318,12 @@ class _Builder:
                      safe, t_cut)
 
     def power_back(self, a: int, b: int) -> None:
-        """power_back at row ``b``, with the highest room temperature of the cut."""
+        """power_back at row ``b``, with the highest room temperature and the length of the cut."""
         t_max = float(np.nanmax(self.T[a:b + 1]))
+        minutes = (float(self.t[b]) - float(self.t[a])) / 60.0
         self.add("power_back", float(self.t[b]), t_max, "°C",
-                 MESSAGES["power_back"].format(clock=self.clock(float(self.t[b])), T=t_max),
+                 MESSAGES["power_back"].format(clock=self.clock(float(self.t[b])), minutes=minutes,
+                                               T=t_max),
                  cut_s=float(self.t[a]))
 
     # ---------- other sensor alerts ----------

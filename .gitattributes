@@ -1,0 +1,21 @@
+# Text files are stored and checked out with LF on every platform (also with core.autocrlf=true).
+* text=auto eol=lf
+*.ipynb text eol=lf
+
+# Binary files: never touch the bytes.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary
+*.pptx binary
+*.woff2 binary
+*.gz binary
+
+# Files committed with CRLF bytes, kept byte-exact (verbatim team files, frozen references,
+# Group 3 dataset, generated samples, schematic and notebook).
+tests/legacy/** -text
+tests/reference/** -text
+data/literature/groupe3_dataset.csv -text
+data/samples/*.csv -text
+docs/figures/schematic.svg -text
+notebooks/cold_room_guardian.ipynb -text

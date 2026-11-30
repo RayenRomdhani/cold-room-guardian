@@ -83,9 +83,20 @@ The full reading of every number, including where results are weak, is in the co
 ## Try it
 
 ```
-pip install -r requirements.txt -e .
+python -m venv .venv
+.venv\Scriptsctivate            # Windows
+source .venv/bin/activate         # Linux and macOS
+pip install -r requirements.txt
+pip install -e .
 python -m pytest
 python scripts/run_all.py
+```
+
+To try the pipeline without overwriting `results/`, write a quick run and the executed notebook to the ignored `build/` folder:
+
+```
+python scripts/run_all.py --quick --results build/try/results --generated build/try/generated
+jupyter nbconvert --to notebook --execute --output-dir build/try notebooks/cold_room_guardian.ipynb
 ```
 
 The live demo (web view, alert engine, Telegram bot) is described in [`dashboard/README.md`](dashboard/README.md). The ESP32 in Wokwi, fed by the digital twin, is described in [`firmware/README.md`](firmware/README.md).
@@ -129,11 +140,11 @@ Headline = digital twin v2 (Tunis August ambient, defrost, air/product split), f
 | Restart peak, simultaneous | 64.0 | A | `restart_peak_simultaneous_A` |
 | Restart peak, staggered | 23.2 | A | `restart_peak_staggered_A` |
 | Later peak, staggered restart + staggered defrost | 22.4 | A | `restart_peak_later_staggered_defrost_A` |
-| Payback, poster unit (ASSUMPTIONS) | 2.9 | months | `impact_poster_unit_payback_months` |
+| Payback, Phase 1 poster unit (superseded ASSUMPTIONS) | 2.9 | months | `impact_poster_unit_payback_months` |
 | Payback, twin room (saving is an upper bound) | >= 24.9 | months | `impact_twin_room_payback_months` |
 | Break-even stock value per cut | 150 | TND | `break_even_stock_value_TND` |
 | First-order fit RMSE on literature curves (min) | 0.11 | C | `bench_fit_rmse_min_C` |
-| First-order fit RMSE on literature curves (max) | 2.26 | C | `bench_fit_rmse_max_C` |
+| First-order fit RMSE on literature curves (max, ice curves) | 2.26 | C | `bench_fit_rmse_max_C` |
 <!-- KEY-RESULTS:END -->
 
 </details>

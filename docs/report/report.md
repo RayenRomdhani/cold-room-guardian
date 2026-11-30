@@ -1,5 +1,7 @@
 # Cold-Room Guardian: Predictive Maintenance and Power-Cut Resilience for Walk-in Cold Rooms in Tunisian Food SMEs
 
+Formatted version with figures: [report.pdf](report.pdf)
+
 ::: subtitle
 TSYP14 IEEE IAS Technical Challenge, Phase 2 technical report. Focus area: Resilient Industrial Systems.
 :::

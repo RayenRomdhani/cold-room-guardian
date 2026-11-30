@@ -444,7 +444,7 @@ class Countdown:
     history_h: float = 0.0
 
 
-#: Shown when no power_cut record exists after the forecast window (team wording pending).
+#: Shown when no power_cut record exists after the forecast window.
 NO_ESTIMATE = "The safe time cannot be estimated yet. Keep the door closed."
 
 
