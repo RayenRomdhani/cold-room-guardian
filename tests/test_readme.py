@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 from types import ModuleType
 
@@ -40,6 +41,37 @@ def readme() -> str:
 
 def test_key_results_block_equals_script_output(script, readme):
     assert script.extract_block(readme, "KEY-RESULTS") == script.key_results_table()
+
+
+def test_headline_block_equals_script_output(script, readme):
+    assert script.extract_block(readme, "HEADLINE") == script.headline()
+
+
+def test_headline_is_short_and_quotes_leak_per_onset(script):
+    kn = json.loads((ROOT / "results" / "key_numbers.json").read_text(encoding="utf-8"))
+    bullets = [line for line in script.headline().splitlines() if line.startswith("- ")]
+    assert 5 <= len(bullets) <= 7
+    text = script.headline()
+    for key in ("detection_rules_refrigerant_leak_onset_12h_label",
+                "detection_rules_refrigerant_leak_onset_24h_label"):
+        assert kn[key]["value"] in text
+    assert f"{kn['false_alarms_rules_test_ub95_per_7d']['value']:.2f}" in text
+
+
+def test_top_half_has_no_hand_typed_numbers(script, readme):
+    """Above the first collapsible section, numbers appear only inside the generated headline."""
+    top = readme.split("<details>")[0]
+    start, end = script.BLOCKS["HEADLINE"]
+    top = top[: top.index(start)] + top[top.index(end) + len(end):]
+    top = re.sub(r"```.*?```", "", top, flags=re.S)          # code and Mermaid blocks
+    top = re.sub(r"\([^)]*\)|<!--.*?-->", "", top, flags=re.S)  # link targets, comments
+    top = re.sub(r"(?m)^\s*\d+\.\s", "", top)                    # ordered-list markers
+    assert re.findall(r"(?<![\w/.-])\d+(?:[.,]\d+)?(?![\w/])", top) == []
+
+
+def test_no_phase_3_and_no_placeholders(readme):
+    assert "phase 3" not in readme.lower()
+    assert "<Member" not in readme
 
 
 @pytest.mark.parametrize("name", ["READING-NOTES", "REFERENCES"])
