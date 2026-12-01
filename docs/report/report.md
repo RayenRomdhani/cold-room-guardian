@@ -2,16 +2,28 @@
 
 Formatted version with figures: [report.pdf](report.pdf)
 
-::: subtitle
-TSYP14 IEEE IAS Technical Challenge, Phase 2 technical report. Focus area: Resilient Industrial Systems.
+::: kicker
+TSYP14 IEEE IAS Technical Challenge · Phase 2 technical report
 :::
 
 ::: authors
-Team 7ARA YAGHORT
+Team 7ARA YAGHORT · TSYP14 IEEE IAS Technical Challenge
+:::
+
+::: subtitle
+Focus area: Resilient Industrial Systems · December 2026
 :::
 
 ::: abstract
 **Abstract.** To our knowledge, Cold-Room Guardian is the first retrofit that forecasts the food's safe time during a power cut with a tested error band. The clamp-on ESP32 monitor also detects compressor faults, models an ice (PCM) buffer, staggers the compressor restart, keeps a digital HACCP log and sends dashboard and Telegram alerts. The proof of concept is simulation only (a digital twin of a small walk-in room in a Tunis August climate, the firmware in Wokwi, a hand-calculated front-end). On the twin, a fouled condenser, an open door and a power cut are each detected in 40/40 runs; a refrigerant leak is found within 36 h in 19/20 runs when it starts at noon but in 0/20 when it starts at midnight; no false alarm occurred in 70 fresh normal days (95 % upper bound 0.30 per 7 days). The food forecast is optimistic by 1.6-5.6 min on average, its 6 kg-ice band covers 11/16 cuts against a 0.90 target, and 6 kg of ice adds 81 min of safe time.
+:::
+
+::: contributions
+- **A food safe-time forecast for a retrofit room:** a two-node air/product model that learns the room from its own OFF phases and reports the lower end of an error band with tested coverage.
+- **Compressor fault rules without circuit access:** cycle features from clamp-on sensors, with detection and false-alarm rates measured on 160 seeded runs and 70 fresh normal days.
+- **Ice buffer sizing and a staggered restart:** more safe time per kg of ice, and a lower restart peak when the mains return.
+- **An audited, reproducible twin:** 12 issues fixed in the team's original scripts, and a two-scale check against published data.
+Sections 1-8 follow the eight steps of the challenge methodology, one step per section; Section 9 states the limits.
 :::
 
 ## 1. Industrial problem
@@ -23,8 +35,6 @@ The problem has two sides. *Resilience:* during a cut nobody knows how long the 
 ## 2. Process mapping (AS-IS)
 
 The Phase 1 poster mapped the current process as a process chain across operation, maintenance and grid outage (Fig. 1, top; Table 1). A person reads a thermometer two or three times a day and fills a paper HACCP log; the compressor runs on its thermostat and nothing is recorded; repairs follow failures; after a cut every compressor restarts at once.
-
-![AS-IS process (top) and the TO-BE process with Cold-Room Guardian (bottom).](results/fig1_asis_tobe.png){width=10cm}
 
 ::: table
 Table 1. AS-IS elements.
@@ -41,9 +51,11 @@ widths: 2.8, 14.2
 
 *Scientific literature.* A practitioner's guide [1] describes walk-in rooms. Measured hold-over data are rare: a 3.4 m³ micro cold room with thermal storage [4], vaccine refrigerators that pass 8 °C 0.75-4.7 h after a power-off [5], and a non-peer-reviewed vendor value of 2 h for an empty walk-in [6]. Phase-change materials extend the hold-over of cabinets [17]; no peer-reviewed measurement on a chilled walk-in room with ice was found. Laboratory single-fault tests show that fouling and undercharge shift the condensing and evaporating temperatures, the capacity and the cycling, measured with circuit pressure sensors [18] that a retrofit cannot access.
 
+![AS-IS process (top) and the TO-BE process with Cold-Room Guardian (bottom).](results/fig1_asis_tobe.png){width=9.4cm}
+
 *Standards and regulations.* Temperature recorders for temperature-sensitive goods are specified by EN 12830 [64]. The Codex hygiene principles [67] and ISO 22000 [68] make cold-storage temperature a monitored control point with records. In the EU, Regulation (EC) No 37/2005 [69] (as amended) requires recorders complying with these standards for quick-frozen food, with records kept a year. In Tunisia, Art. 24 of the arrêté of 4 January 2013 [73] requires, in meat establishments, automatic recorders in every frozen-storage room above 10 m³, with dated records kept a year on paper or computer media. EN 378 [70] governs the refrigerating circuit, which the retrofit does not touch. No Tunisian (INNORPI) standard on cold-room temperature was found. The 8 °C headline limit meets the UK chill-holding rule [36] but is above the EU limit for fresh meat (7 °C) [35] and the US 5 °C rule [37], so 4 °C is kept as a sensitivity limit.
 
-*Patents.* Each patent found covers one function: programmable restart delays [78], leak and dirty-condenser alarms from run time and circuit temperatures [80], charge level from compressor current plus a liquid-line probe [82], and PCM packs that keep a cabinet cold after a power failure [83]. The closest prior art, [76], is a new battery-backed refrigerator that displays an estimated time before its compartment reaches a temperature where spoilage is likely; [77] computes a spoilage time (claims as shown in a third-party listing) but reports no accuracy. Cold-Room Guardian differs in four ways: (i) it is a clamp-on retrofit of an existing walk-in room, with no access to the circuit or controller; (ii) it forecasts the food (two-node air/product model), not the air; (iii) it learns the room time constant from its own OFF phases and uses a measured ambient and the ice mass; (iv) it reports a lower bound from an error band with tested coverage (15/16, 15/16, 11/16). It also combines the forecast with fault rules, a staggered restart and a HACCP log in one ESP32 unit. [76], [78], [80] and [83] have expired and [77] was abandoned; [82] is listed as active until 2030 (not a freedom-to-operate opinion).
+*Patents.* Each patent found covers one function: programmable restart delays [78], leak and dirty-condenser alarms from run time and circuit temperatures [80], charge level from compressor current plus a liquid-line probe [82], and PCM packs that keep a cabinet cold after a power failure [83]. The closest prior art, [76], is a new battery-backed refrigerator that displays an estimated time before its compartment reaches a temperature where spoilage is likely; [77] computes a spoilage time (claims as shown in a third-party listing) but reports no accuracy. Cold-Room Guardian differs in four ways: (i) it is a clamp-on retrofit of an existing walk-in room, with no access to the circuit or controller; (ii) it forecasts the food (two-node air/product model), not the air; (iii) it learns the room time constant from its own OFF phases and uses a measured ambient and the ice mass; (iv) it reports a lower bound from an error band with tested coverage (15/16, 15/16, 11/16). [76], [78], [80] and [83] have expired and [77] was abandoned; [82] is listed as active until 2030 (not a freedom-to-operate opinion).
 
 *Industrial practice.* Cloud loggers [84], [88] record air temperature, alarm on thresholds and produce the HACCP record. Supervisory systems from controller makers [85], [87] add alarm management, HACCP reports and paid remote diagnostics, but assume the maker's controllers. None of the products checked publishes a food safe-time forecast during a cut or a staggered restart for a retrofit room.
 
@@ -80,13 +92,11 @@ Table 2. Weighted comparison of the alternatives (scores 1 = poor to 5 = best; w
 
 ### 6.1 Hardware and firmware
 
-![(a) Electrical schematic of the ESP32 front-end. (b) Wokwi run in REAL mode: boot, MQTT connected and the first CSV row.](results/fig0_schematic.png; docs/figures/wokwi_run.jpg){width=9.9cm; 5.0cm}
-
 The box (Fig. 2a) uses an ESP32 DevKitC with four DS18B20 probes on one 1-Wire bus (room air, evaporator, condenser, ambient), a reed-switch door contact, a mains-present input from a 5 V USB charger on the room circuit through a 12 kΩ/18 kΩ divider (3.0 V on the pin; no 230 V reaches the board), an SCT-013-005 current clamp on a 1.65 V mid-rail bias, a relay output that enables the compressor contactor, and a power bank. The project brief prices the prototype at 100-150 TND. The firmware writes one row every 10 s to serial (CSV) and MQTT and raises `power_cut`/`power_back`, `door_open`, `door_alarm` (open > 120 s) and `no_cooling` events. For the staggered restart, room *i* waits *i* × 60 s after the mains return and at least the 180 s anti-short-cycle time. In TWIN mode the firmware reads its sensor values from the digital twin over MQTT (software in the loop).
 
 ### 6.2 Analytics, alerts and HACCP log
 
-A Python package holds the analytics and the daily HACCP table (door openings, cuts, alerts sent); its alerts reach a Streamlit dashboard and a Telegram bot over MQTT.
+A Python package holds the analytics and the daily HACCP table (door openings, cuts, alerts sent); its alerts reach a Streamlit dashboard and a Telegram bot over MQTT; during a cut the owner's live view leads with the food safe-until time (Fig. 3).
 
 - **Fault detection.** The log is cut into compressor cycles. A robust normal profile (median and 1.4826 × MAD of duty, ON/OFF times, pull-down, condenser temperature) is compared with 6 h windows: higher duty with a hot condenser means a fouled condenser; higher duty with a weaker pull-down means a leak. The door contact and mains sense give direct alarms.
 - **Food safe-time forecast.** The limit applies to the food, but the device measures the air, so a virtual food probe (first-order lag of the air, τ_p = 2.3 h†) estimates the food. Ten minutes into a cut, a two-node air/product model runs forward with the cooling off, using the air time constant learned from past OFF phases (3.06 h on the twin), the measured ambient and the ice. The owner sees the lower end of an empirical error band whose margins were fitted on separate cuts (target coverage 0.90).
@@ -94,6 +104,10 @@ A Python package holds the analytics and the daily HACCP table (door openings, c
 ### 6.3 Digital twin v2 and corrections
 
 The team's original model (v1: lumped room, 700 W cooling, UA 15 W/K, ice enthalpy node) reproduces its closed-form thermostat cycle (ON 36.2 min against 36.1 min in theory) and is retained for comparison. v2 adds, each switchable: separate air and product nodes†; compressor power from a COP model with Danfoss ½ hp R290 datasheet values [23], [24] at 230 V [42]; the Tunis-Carthage August ambient [40]; a timer defrost†; DS18B20 quantisation [41]; an anti-short-cycle delay† and run-to-run variability. The leak model is fitted to NIST undercharge data [18]. In 3 h cuts without ice (ablation runs) the food reaches 8 °C after 136 min on v2, 87 min without the two-node split and 184 min without the summer ambient.
+
+![(a) Electrical schematic of the ESP32 front-end (no 230 V reaches the board). (b) Wokwi run of the firmware in REAL mode.](results/fig0_schematic.png; docs/figures/wokwi_sim.png|docs/figures/wokwi_run.jpg){width=10.2cm; 6.4cm}
+
+![The owner's live view during a power cut (top of the screen): the food safe-until time is the lower end of the forecast band, shown with the tested coverage of the forecast.](docs/report/fig_live_view_cut.png){width=12.5cm}
 
 The team's original scripts were audited (12 issues) and rerun on one twin: the door flag now requires the door contact (0 of 80 fouling and leak runs raise a false door alarm), cut alarms require the mains sense, the first food forecast (22-26 min pessimistic) was replaced, and false alarms are counted on a fresh 70-day block never used for tuning.
 
@@ -119,27 +133,27 @@ widths: 3.9, 3.6, 7.3, 2.2
 
 ### 7.1 Fault detection
 
-Each fault starts at 12:00 or 00:00, with 20 seeded runs per fault and onset, and counts as detected if the first alarm comes within 36 h (Fig. 3). Median delays are 9.5 h (fouled condenser), 0.08 h (door) and 0.5 h (power cut). The **refrigerant leak must be read per onset**: 19/20 runs that start at noon are found (median 28.3 h, when the twin has lost a median 18 % of its capacity), but **0/20 runs that start at midnight**. The leak only shows in the hot afternoon; a night-time leak is still inside the normal summer variability 36 h later. With a 48 h window (sensitivity only) the rules find 19/20 and 20/20, and the Isolation Forest finds 19/20 of the midnight onsets. Within 36 h the Isolation Forest flags 0/40 fouled-condenser, 0/40 door, 0/40 power-cut and 1/40 leak runs. Neither method raised a false alarm in 70 fresh normal days (95 % upper bound 0.30 per 7 days). Before the fault onsets of the campaign (120 normal days) the rules raised 1 episode (95 % upper bound 0.28 per 7 days).
+Each fault starts at 12:00 or 00:00, with 20 seeded runs per fault and onset, and counts as detected if the first alarm comes within 36 h (Fig. 4). Median delays are 9.5 h (fouled condenser), 0.08 h (door) and 0.5 h (power cut). The **refrigerant leak must be read per onset**: 19/20 runs that start at noon are found (median 28.3 h, when the twin has lost a median 18 % of its capacity), but **0/20 runs that start at midnight**. The leak only shows in the hot afternoon; a night-time leak is still inside the normal summer variability 36 h later. With a 48 h window (sensitivity only) the rules find 19/20 and 20/20, and the Isolation Forest finds 19/20 of the midnight onsets. Within 36 h the Isolation Forest flags 0/40 fouled-condenser, 0/40 door, 0/40 power-cut and 1/40 leak runs. Neither method raised a false alarm in 70 fresh normal days (95 % upper bound 0.30 per 7 days). Before the fault onsets of the campaign (120 normal days) the rules raised 1 episode (95 % upper bound 0.28 per 7 days).
 
-![Detection campaign on the v2 twin: detection rate within 36 h (left) and delay of the rules (right). The leak bar pools both onsets: 19/20 runs starting at 12:00 and 0/20 starting at 00:00.](results/fig4_detection_campaign.png){width=10.5cm}
+![Detection campaign on the v2 twin: detection rate within 36 h (left) and delay of the rules (right). The leak bar pools both onsets: 19/20 runs starting at 12:00 and 0/20 starting at 00:00.](results/fig4_detection_campaign.png){width=9.8cm}
 
 ### 7.2 Food safe time and PCM buffer
 
-Over 16 cuts at different points of the thermostat cycle, the food reaches 8 °C after 138 min without ice (sd 4.1 min), 179 min with 3 kg and 219 min with 6 kg: gains of 41 and 81 min (Fig. 4). At 4 °C the times are 45, 55 and 70 min. The forecast to 8 °C is optimistic on average by 1.6 min (no ice), 3.4 min (3 kg) and 5.6 min (6 kg). Its band covers 15/16, 15/16 and **11/16** of the true times against a 0.90 target, with worst optimistic errors of 2.5, 6.5 and **10.4 min**: the 6 kg band misses its target. Without the ambient probe (25 °C assumed) the forecast becomes 30-51 min optimistic.
-
-![Food and air temperature during a 4 h cut with no ice, 3 kg and 6 kg of ice (one cut shown; dots mark the food at 8 °C).](results/fig5_pcm_power_cut.png){width=9.2cm}
+Over 16 cuts at different points of the thermostat cycle, the food reaches 8 °C after 138 min without ice (sd 4.1 min), 179 min with 3 kg and 219 min with 6 kg: gains of 41 and 81 min (Fig. 5). At 4 °C the times are 45, 55 and 70 min. The forecast to 8 °C is optimistic on average by 1.6 min (no ice), 3.4 min (3 kg) and 5.6 min (6 kg). Its band covers 15/16, 15/16 and **11/16** of the true times against a 0.90 target, with worst optimistic errors of 2.5, 6.5 and **10.4 min**: the 6 kg band misses its target. Without the ambient probe (25 °C assumed) the forecast becomes 30-51 min optimistic.
 
 ### 7.3 Staggered restart
 
 With four rooms on one supply† and an inrush of 6.7 times the running current (midpoint of the datasheet range 5.9-7.5 [23], [24]), a simultaneous restart after a 3 h cut peaks at 64.0 A; starting the compressors 60 s apart cuts the peak to 23.2 A (−64 %), while the recovery of all rooms to ≤ 4 °C barely changes (2.08 h against 2.03 h). Synchronised defrosts still end together and cause a later 58.4 A peak, which falls to 22.4 A when the defrosts are offset by 30 min. The first-hour demand ratio, 2.06, lies within the published 1.41-3.43 range [25] (plausibility check only).
 
+![Food and air temperature during a 4 h cut with no ice, 3 kg and 6 kg of ice (one cut shown; dots mark the food at 8 °C).](results/fig5_pcm_power_cut.png){width=9.2cm}
+
 ### 7.4 Validation against published literature
 
 *Bench scale (model form).* The first-order warming model fits 15 published warming curves digitised from [43], [47], [50] (cabinets, a freezer, a water store; Table 3); on four water-pack curves the room-plus-ice model of the forecast reaches 0.28-0.30 °C against up to 0.57 °C for the first-order fit.
 
-*Room scale (parameters).* Fig. 5 compares the room parameters with published walk-in and component values. The fouling capacity loss and condenser temperature rise fall within the NIST ranges [18], and the ambient matches the WMO normals [40]. Several values do not: the team's original 700 W capacity and 90 % leak cap lie outside their ranges; the **v2 compressor running current, 2.16 A, is below the published 2.76-3.37 A** [23], [24]; and the **v2 air time to 8 °C after power-off, 0.62 h, is below the 0.75-4.7 h measured on small refrigerators** [5] and the single 2 h value for an empty walk-in [6] (the food node takes 138 min).
+*Room scale (parameters).* Fig. 6 compares the room parameters with published walk-in and component values. The fouling capacity loss and condenser temperature rise fall within the NIST ranges [18], and the ambient matches the WMO normals [40]. Several values do not: the team's original 700 W capacity and 90 % leak cap lie outside their ranges; the **v2 compressor running current, 2.16 A, is below the published 2.76-3.37 A** [23], [24]; and the **v2 air time to 8 °C after power-off, 0.62 h, is below the 0.75-4.7 h measured on small refrigerators** [5] and the single 2 h value for an empty walk-in [6] (the food node takes 138 min).
 
-![Room-scale check: each parameter divided by the middle of its published range (log scale; grey bar = published range). Dots are the team's original (v1) room parameters (green within or comparable, orange outside); diamonds are the v2 twin values where they differ. Sources: [1], [4]-[6], [18], [23], [24], [40]-[42].](docs/report/fig5_room_checks.png){width=14cm}
+![Room-scale check: each parameter divided by the middle of its published range (log scale; grey bar = published range). Dots are the team's original (v1) room parameters (green within or comparable, orange outside); diamonds are the v2 twin values where they differ. Sources: [1], [4]-[6], [18], [23], [24], [40]-[42].](docs/report/fig5_room_checks.png){width=12.6cm}
 
 ## 8. Impact assessment
 
