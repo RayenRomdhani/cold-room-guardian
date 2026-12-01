@@ -22,6 +22,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -176,7 +177,7 @@ def title(slide, t, dark=False, y=Inches(0.95), size=32):
 
 
 def label(slide, x, y, w, t, color=STEEL):
-    return text(slide, x, y, w, Inches(0.35), t.upper(), size=18, bold=True, color=color)
+    return text(slide, x, y, w, Inches(0.35), t, size=18, bold=True, color=color)
 
 
 def notes(slide, t):
@@ -191,7 +192,7 @@ def build():
     prs.core_properties.author = "Team 7ARA YAGHORT"
     prs.core_properties.last_modified_by = "Team 7ARA YAGHORT"
     prs.core_properties.subject = "TSYP14 IEEE IAS Technical Challenge, pitch"
-    TOTAL = 13
+    TOTAL = 14
     n = 0
 
     # 1 ---------------------------------------------------------------- title
@@ -253,7 +254,7 @@ Cold-Room Guardian answers it.
          "No published figure exists for food lost in cold rooms, so we claim none.",
          size=18, color=STEEL)
     notes(s, """
-[0:15-0:45]  OPERATOR CUE: as this slide appears, start the twin publisher (terminal 4).
+[0:15-0:45]
 Summer 2026. STEG ran unannounced cuts across the country, with demand about thirty percent above normal in the afternoon peak.
 One economist put the direct losses above fifty million dinars, and seventy percent of restaurants were hit.
 Dairies, pastry shops and fish processors keep their stock in walk-in cold rooms.
@@ -322,24 +323,18 @@ Four bottlenecks, B1 to B4.
         [("A new battery-backed fridge that shows the time before its compartment "
           "turns critical. No accuracy reported. Expired.", {})],
     ], size=20, space_after=4, line=1.05)
-    label(s, px + Inches(0.35), Inches(3.75), pw - Inches(0.7), "Where we differ", color=COLD)
-    diffs = ["Clamps onto an existing room",
-             "Forecasts the food, not the air",
-             "Learns the room from its own cycles",
-             "Shows a tested lower bound"]
-    yy = Inches(4.2)
-    for i, d in enumerate(diffs, 1):
-        text(s, px + Inches(0.35), yy, Inches(0.5), Inches(0.4), str(i), size=22, bold=True, color=COLD)
-        text(s, px + Inches(0.85), yy, pw - Inches(1.2), Inches(0.4), d, size=20)
-        yy += Inches(0.55)
+    label(s, px + Inches(0.35), Inches(3.75), pw - Inches(0.7), "The gap", color=COLD)
+    text(s, px + Inches(0.35), Inches(4.2), pw - Inches(0.7), Inches(2.0),
+         "No product forecasts the food's safe time on an existing room, with a tested bound.",
+         size=24, bold=True, line=1.05)
     text(s, MX, Inches(6.55), CW, Inches(0.4),
          "Standards: EN 12830 recorders · Codex HACCP · ISO 22000 · EN 378 (circuit not touched)",
          size=18, color=STEEL)
     notes(s, """
-[1:15-1:45]
+[1:15-1:40]
 Cloud loggers record the air and raise a threshold alarm. Controller makers' supervision needs their own controllers. Patents each cover one function.
 The closest, a Whirlpool patent, is a new battery-backed fridge that displays the time before its compartment turns critical.
-We differ in four ways: we clamp onto an existing room, we forecast the food rather than the air, we learn the room from its own compressor cycles, and we show a tested lower bound.
+No product forecasts the food's safe time on a room that already exists, with a tested bound. That is our gap.
 (If asked: patent US 9,651,286 from Copeland, current-based charge estimation, is still active to 2030; it needs a liquid-line probe on the circuit.)
 """)
 
@@ -375,7 +370,7 @@ We differ in four ways: we clamp onto an existing room, we forecast the food rat
          "energy and grid 0.10 · maintainability 0.10. Inside C, ice packs beat a UPS on cost per kWh stored.",
          size=18, color=STEEL)
     notes(s, """
-[1:45-2:10]
+[1:40-2:05]
 Three options. A cloud logger is cheap and certifiable, but blind to the compressor and silent during a cut: its router loses power too.
 Replacing the controller does everything, but needs a technician and has no public price.
 Our clamp-on retrofit scores 4.30, against 3.15 and 2.55. And inside it, ice packs beat a UPS, which costs five to over twenty times more per kilowatt-hour stored.
@@ -411,59 +406,71 @@ Our clamp-on retrofit scores 4.30, against 3.15 and 2.55. And inside it, ice pac
     text(s, cx + Inches(0.2), Inches(2.1) + img_h + Inches(0.1), img_w, Inches(0.4),
          "ESP32 DevKitC front-end", size=18, color=STEEL, align=PP_ALIGN.CENTER)
     notes(s, """
-[2:10-2:35]
+[2:05-2:25]
 So this is the box. It senses: four temperature probes, a door contact, a mains sense and a current clamp on the compressor cable.
 It analyses: fault rules on the compressor cycles, the food safe-time forecast, and the HACCP log.
 And it alerts: a live web view, Telegram, and a relay that staggers the restart when the power comes back.
 100 to 150 dinars of parts, and the refrigerant circuit is never touched.
 """)
 
-    # 7 ---------------------------------------------------------------- live demo
+    # 7 ---------------------------------------------------------------- Wokwi evidence
+    n += 1
+    s = new_slide(prs)
+    chrome(s, n, TOTAL)
+    title(s, "The same firmware runs on a simulated ESP32 in Wokwi")
+    img_h = Inches(4.45)
+    img_w = Emu(int(img_h * 2122 / 990))
+    ix = Emu(int((W - img_w) / 2))
+    s.shapes.add_picture(str(ROOT / "docs" / "figures" / "wokwi_sim_wide.png"), ix, Inches(1.85),
+                         img_w, img_h).name = "Wokwi simulation of the ESP32 circuit"
+    text(s, MX, Inches(6.5), CW, Inches(0.5),
+         "Proof of concept in simulation, end to end: boot, 4 probes and MQTT checked in Wokwi; the room is our digital twin",
+         size=18, color=STEEL)
+    notes(s, """
+[2:25-2:40]
+And this is not a drawing. The same firmware, with the same pins, compiles and runs on a simulated ESP32 in Wokwi: four probes, door and mains inputs, the current input, publishing over MQTT.
+Our proof of concept is simulation only, from the sensors to the alerts. Here is what it does during a power cut.
+""")
+
+    # 8 ---------------------------------------------------------------- demo video
     n += 1
     s = new_slide(prs, INK)
     chrome(s, n, TOTAL, dark=True)
-    label(s, MX, Inches(1.25), Inches(4), "Live demo", color=MIST)
-    text(s, MX, Inches(1.7), CW, Inches(1.0), "Live: a power cut in the cold room", size=44,
+    text(s, MX, Inches(0.85), CW, Inches(0.6), "A power cut, from the owner's side", size=30,
          bold=True, color=WHITE, name="Title")
-    watch = [("Food is safe.", "Air cycles in its 2-4 °C band; food barely moves"),
-             ("The cut", "The page turns red: keep the door closed"),
-             ("Ten minutes later", "Food safe until HH:MM, and the owner's phone buzzes"),
-             ("Power back", "The cut is logged; the HACCP record is one click")]
-    y = Inches(3.15)
-    for i, (h, b) in enumerate(watch, 1):
-        text(s, MX, y, Inches(0.6), Inches(0.5), str(i), size=24, bold=True, color=ICE)
-        text(s, MX + Inches(0.6), y, Inches(3.4), Inches(0.5), h, size=24, bold=True, color=WHITE)
-        text(s, MX + Inches(4.1), y + Inches(0.03), CW - Inches(4.1), Inches(0.5), b, size=22, color=ICE)
-        y += Inches(0.8)
+    vh = Inches(4.95)
+    vw = Emu(int(vh * 16 / 9))
+    vx = Emu(int((W - vw) / 2))
+    vy = Inches(1.6)
+    s.shapes.add_picture(str(ROOT / "docs" / "figures" / "ui_power_cut.png"), vx, vy, vw, vh).name = \
+        "Poster frame: live view during a power cut"
+    ph = rect(s, vx, vy, vw, vh, INK, name="Video placeholder (Insert > Video here)")
+    clr = ph.fill._xPr.find(qn("a:solidFill"))[0]
+    clr.append(clr.makeelement(qn("a:alpha"), {"val": "72000"}))
+    ph.line.color.rgb = ICE
+    ph.line.width = Pt(1.5)
+    text(s, vx, vy + vh / 2 - Inches(0.35), vw, Inches(0.7), "Demo video (≈90 s)", size=32,
+         bold=True, color=WHITE, align=PP_ALIGN.CENTER, name="Video label")
+    text(s, MX, vy + vh + Inches(0.2), CW, Inches(0.5),
+         "What to watch: power cut  →  food safe-until countdown  →  Telegram alert  →  power back",
+         size=20, color=ICE, align=PP_ALIGN.CENTER, name="What to watch")
     notes(s, """
-[2:35-2:40]  Let me show you a power cut, live.
-OPERATOR CUE: switch the projector to the browser (http://localhost:8600, F11).
-[2:40-4:10]  LIVE DEMO, about 1:30. See docs/pitch/script.md for the timed cues.
-If the page says "Broker not reachable." or nothing moves: do not debug. Click "open the replay view", or go straight to the next slide (recorded run).
-""")
-
-    # 8 ---------------------------------------------------------------- recorded run (fallback)
-    n += 1
-    s = new_slide(prs, FROST)
-    s.shapes.add_picture(str(ROOT / "docs" / "figures" / "ui_power_cut.png"), 0, 0, W, H).name = \
-        "Live view during a power cut (recorded run)"
-    text(s, Inches(3.6), Inches(0.13), Inches(7.6), Inches(0.4),
-         "Recorded run: ten minutes into the cut, the owner has one time", size=18, bold=True,
-         color=STEEL, align=PP_ALIGN.CENTER, name="Title")
-    notes(s, """
-[4:10-4:30]
-If the live demo ran: This is the frame you just saw. Ten minutes into the cut the owner reads one time: food safe until 05:29. That is the lower end of our range; the forecast itself said 05:32, and that range covered 15 of 16 test cuts.
-If the live demo failed (use the full 1:30 here): This is a recorded run on our digital twin. The cut started at 02:30; the page turned red and says keep the door closed. Ten minutes later the owner reads one time: food safe until 05:29, two and a half hours away, the lower end of a range that covered 15 of 16 test cuts. The same line went to the owner's phone on Telegram. Look at the trace: the air climbs fast toward 8 degrees, the food lags far behind. That is why we count down on the food, not the air.
+[2:40-4:20]
+Before: "Ninety seconds, recorded on our digital twin. Watch the time at the top." Click: start video.
+During the video, stay silent; the captions carry it. At most one line: "The air climbs fast; the food lags behind. We count down on the food."
+After the video (10 s): "So the owner gets one time, food safe until 05:29, on the screen and on the phone, without opening the door. That time is the lower end of a range, and the range is what we validated."
+If the video fails: stay on this slide, narrate the poster frame in 30 s, move on.
+Production: Insert > Video > This Device, size it to the frame, Playback > Start: When Clicked On; then delete the placeholder and its label.
 """)
 
     # 9 ---------------------------------------------------------------- detection
     n += 1
     s = new_slide(prs)
     chrome(s, n, TOTAL)
-    title(s, "3 faults caught every time; 0 false alarms in 70 days")
+    title(s, f"3 faults caught every time; 0 false alarms in {FA_DAYS} days")
     text(s, MX, Inches(1.7), CW, Inches(0.75),
-         "Proof of concept in simulation: a digital twin of a small walk-in room in a Tunis August "
-         "climate, firmware run in Wokwi, model checked against published data.",
+         "Digital twin of a small walk-in room, Tunis August climate, 20 seeded runs per fault and onset; "
+         "model form checked against published data.",
          size=18, color=STEEL, line=1.05)
     tx = MX
     TW = Inches(7.9)
@@ -500,8 +507,8 @@ If the live demo failed (use the full 1:30 here): This is a recorded run on our 
           [(f"95 % upper bound: {FA_UB:.2f} per 7 days", {"bold": True})]],
          size=20, space_after=6, line=1.05)
     notes(s, f"""
-[4:30-5:00]
-Does it work? Our proof of concept is simulation: a digital twin of a small walk-in room in a Tunis August climate, with the firmware running in Wokwi.
+[4:20-4:50]
+Does it work? We tested it on a digital twin of a small walk-in room in a Tunis August climate.
 In 160 seeded fault runs, a fouled condenser, an open door and a power cut were caught every time.
 A refrigerant leak was caught in 19 of 20 runs starting at noon, but in none of 20 starting at midnight: at night it hides in the normal summer variability.
 And in {FA_DAYS} fresh normal days: zero false alarms, upper bound {FA_UB:.2f} per week.
@@ -577,7 +584,7 @@ And in {FA_DAYS} fresh normal days: zero false alarms, upper bound {FA_UB:.2f} p
         f"Model form fits {N_CURVES} published warming curves, RMSE {RMSE_LO:.2f}-{RMSE_HI:.2f} °C without ice.",
     ], size=18, color=STEEL, space_after=8, line=1.05)
     notes(s, f"""
-[5:00-5:30]
+[4:50-5:15]
 Without ice, the food reaches 8 degrees {f0(SAFE['no_pcm'])} minutes after a cut. Three kilograms of ice add {f0(GAIN['pcm_3kg'])} minutes; six add {f0(GAIN['pcm_6kg'])}.
 Our forecast is slightly optimistic, by {f1(BIAS['no_pcm'])} to {f1(BIAS['pcm_6kg'])} minutes on average, so the owner sees the lower end of a band.
 That band held in 15 of 16 cuts without ice and with 3 kilograms, but only 11 of 16 with 6, below our 90 percent target.
@@ -610,10 +617,44 @@ The model form fits {N_CURVES} published warming curves, within {RMSE_LO:.2f} to
          "Twin room, STEG low-voltage tariff 0.333-0.391 TND/kWh, grid 0.404-0.468 kg CO₂/kWh, device 150 TND",
          size=18, color=STEEL)
     notes(s, f"""
-[5:30-6:00]
+[5:15-5:45]
 Impact for one room. Technical: up to {f0(GAIN['pcm_6kg'])} extra minutes of safe food, and the staggered restart cuts the peak of four rooms from {f0(PEAK_SIM)} to {f0(PEAK_STAG)} amps.
 Economic: one avoided loss of stock worth {f0(BREAK_EVEN)} dinars pays for the box. On energy alone, the payback is at least about {f0(PAYBACK_LO)} months, because our saving is an upper bound.
 Environmental: catching a fouled condenser early saves up to {f0(KWH)} kilowatt-hours and {f0(CO2_HI)} kilograms of CO2 a year, again an upper bound.
+""")
+
+    # 12 --------------------------------------------------------------- why we win
+    n += 1
+    s = new_slide(prs)
+    chrome(s, n, TOTAL)
+    title(s, "What is new: four differences from the closest patent")
+    text(s, MX, Inches(1.7), CW, Inches(0.45),
+         "Closest prior art: US 8,033,134 B2, a new battery-backed fridge; no accuracy reported",
+         size=18, color=STEEL)
+    diffs = [("Clamps onto an existing room", "Refrigerant circuit and controller untouched (EN 378); the patent is a new appliance"),
+             ("Forecasts the food, not the air", "A virtual food probe: the air reaches 8 °C long before the food does"),
+             ("Learns from its own cycles", "Fitted on the compressor cycles before the cut, no expert set-up on site"),
+             ("Shows a tested lower bound", f"Band held 15/16 cuts without ice, {COVER['pcm_6kg']}/16 with 6 kg; the owner sees its lower end")]
+    gap = Inches(0.4)
+    cw = (CW - gap) / 2
+    ch_ = Inches(2.05)
+    for i, (h, b) in enumerate(diffs):
+        x = MX + (i % 2) * (cw + gap)
+        y = Inches(2.35) + (i // 2) * (ch_ + Inches(0.3))
+        rect(s, x, y, cw, ch_, ICE, rounded=True, name=f"Difference {i + 1}")
+        text(s, x + Inches(0.3), y + Inches(0.2), Inches(0.8), Inches(1.0), str(i + 1), size=48,
+             bold=True, color=COLD)
+        text(s, x + Inches(1.15), y + Inches(0.28), cw - Inches(1.45), Inches(0.6), h, size=22,
+             bold=True, line=1.0)
+        text(s, x + Inches(1.15), y + Inches(1.0), cw - Inches(1.45), Inches(1.0), b, size=18,
+             color=INK, line=1.05)
+    notes(s, f"""
+[5:45-6:05]
+What is new? Against the closest patent, four things.
+One, we clamp onto a room that already exists; the patent is a new fridge.
+Two, we forecast the food, not the air.
+Three, we learn the room from its own compressor cycles, so nobody has to configure a thermal model.
+Four, we show a tested lower bound, and we say where it holds: 15 of 16 cuts without ice, {COVER['pcm_6kg']} of 16 with six kilograms.
 """)
 
     # 12 --------------------------------------------------------------- limits and path
@@ -644,7 +685,7 @@ Environmental: catching a fouled condenser early saves up to {f0(KWH)} kilowatt-
         text(s, px + Inches(0.9), yy + Inches(0.02), pw - Inches(1.25), Inches(0.8), p, size=20, line=1.05)
         yy += Inches(0.78)
     notes(s, """
-[6:00-6:20]
+[6:05-6:20]
 Not proven yet: the twin is not calibrated on a real room, the night-time leak, and the 6 kilogram band.
 The path: a bench box with seeded faults and a food-simulant probe, margins refitted on measured cuts, a pilot in one SME cold room, then EN 12830 certification.
 """)
@@ -668,6 +709,111 @@ Cold-Room Guardian: know how long the food is safe, without opening the door. Th
 """)
 
     assert n == TOTAL
+    # ---------------------------------------------------------------- appendix (Q&A backup)
+    def appendix(k, t):
+        sl = new_slide(prs)
+        text(sl, MX, Inches(0.38), Inches(5), Inches(0.35), "Cold-Room Guardian", size=18,
+             color=INK, bold=True, name="Wordmark")
+        text(sl, W - MX - Inches(3), Inches(0.38), Inches(3), Inches(0.35), f"Appendix {k}",
+             size=18, color=STEEL, align=PP_ALIGN.RIGHT, name="Slide number")
+        title(sl, t, size=30)
+        return sl
+
+    def grid(sl, x, y, widths, rows, head_color=STEEL, row_h=Inches(0.55), size=20):
+        for r, row in enumerate(rows):
+            xx = x
+            if r:
+                rect(sl, x, y - Inches(0.07), sum(widths, Emu(0)), Emu(9525), RGBColor(0xC8, 0xD0, 0xD8))
+            for j, (w_, v) in enumerate(zip(widths, row)):
+                col = INK
+                if isinstance(v, tuple):
+                    v, col = v
+                text(sl, xx, y, w_, row_h, v, size=18 if r == 0 else size, bold=r == 0 or j == 0 and False,
+                     color=head_color if r == 0 else col, align=PP_ALIGN.LEFT if j == 0 else PP_ALIGN.RIGHT)
+                xx += w_
+            y += row_h
+        return y
+
+    det = {(r["onset"], r["fault"], r["method"]): r["detected"] for r in table("table_detection.csv")
+           if r["role"] == "headline (36 h window), per onset"}
+    sens = {(r["onset"], r["method"]): r["detected"] for r in table("table_detection.csv")
+            if r["role"].startswith("sensitivity: 48 h")}
+
+    # A1 detection
+    s = appendix("A1", "Simple rules out-detect an Isolation Forest")
+    rows = [["Fault (36 h window)", "Rules 12:00", "Rules 00:00", "Forest 12:00", "Forest 00:00"]]
+    for key, lab in (("fouled_condenser", "Fouled condenser"), ("door_open", "Door left open"),
+                     ("power_cut", "Power cut"), ("refrigerant_leak", "Refrigerant leak")):
+        rows.append([lab] + [(det[(o, key, m)], AMBER if det[(o, key, m)] == "0/20" and m == "rules" else INK)
+                             for m in ("rules", "iforest") for o in ("12:00", "00:00")])
+    rows.append(["False alarms, " + str(FA_DAYS) + " normal days", str(FA_N), "", kn("false_alarms_iforest_test_label").split(" ")[0], ""])
+    y = grid(s, MX, Inches(1.95), [Inches(4.3), Inches(1.95), Inches(1.95), Inches(1.95), Inches(1.68)], rows)
+    text(s, MX, y + Inches(0.25), CW, Inches(1.4), [
+        f"False alarms: 95 % upper bound {FA_UB:.2f} per 7 days for each method (0 in {FA_DAYS} days).",
+        f"Sensitivity, 48 h window, leak: rules {sens[('12:00', 'rules')]} at 12:00 and {sens[('00:00', 'rules')]} at 00:00.",
+        "20 seeded runs per fault and onset on the v2 twin. Source: results/table_detection.csv.",
+    ], size=18, color=STEEL, space_after=6)
+    notes(s, f"""
+Backup for Q&A. Why rules and not machine learning? On the same runs, an Isolation Forest trained on normal days caught almost nothing within 36 hours; the rules caught three faults every time and the leak 19 of 20 at noon, 0 of 20 at midnight. Both had zero false alarms in {FA_DAYS} days, upper bound {FA_UB:.2f} per week.
+""")
+
+    # A2 forecast error
+    s = appendix("A2", "The forecast errs by minutes, on the optimistic side")
+    rows = [["Ice", "Mean bias", "MAE", "Worst", "Band"]]
+    for k, lab in (("no_pcm", "None"), ("pcm_3kg", "3 kg"), ("pcm_6kg", "6 kg")):
+        rows.append([lab, f"{f1(BIAS[k])} min", f"{f1(kn(f'forecast_mae_8C_{k}_min'))} min",
+                     f"{f1(kn(f'forecast_worst_optimistic_8C_{k}_min'))} min",
+                     (f"{COVER[k]}/16", AMBER if COVER[k] < 15 else INK)])
+    y = grid(s, MX, Inches(2.0), [Inches(1.2), Inches(1.6), Inches(1.4), Inches(1.4), Inches(1.0)], rows)
+    text(s, MX, y + Inches(0.25), Inches(6.6), Inches(1.8), [
+        "Time for the food to reach 8 °C, 16 test cuts per ice load. Bias > 0 means optimistic.",
+        "Band target 0.90: met without ice and with 3 kg, missed with 6 kg.",
+    ], size=18, color=STEEL, space_after=6, line=1.05)
+    fx = MX + Inches(7.0)
+    fw = CW - Inches(7.0)
+    fh = Emu(int(fw * 593 / 955))
+    s.shapes.add_picture(str(ROOT / "results" / "fig6_safetime_vs_truth.png"), fx, Inches(2.0), fw, fh).name = \
+        "Forecast against the twin's true safe time"
+    notes(s, """
+Backup for Q&A. Forecast error per ice load. The bias is positive, so we show the lower end of the band. With 6 kg the band held only 11 of 16, under the 0.90 target; refitting the margins on measured cuts is on the path.
+""")
+
+    # A3 impact assumptions
+    s = appendix("A3", f"Impact assumptions: payback at least about {f0(PAYBACK_LO)} months")
+    rows = [["Quantity", "Value", "Basis"],
+            ["Twin room energy, normal", f"{kn('impact_twin_room_kWh_per_day_normal'):.2f} kWh/day", "v2 twin, Tunis August"],
+            ["Twin room energy, fouled", f"{kn('impact_twin_room_kWh_per_day_fouled'):.2f} kWh/day", "v2 twin, Tunis August"],
+            ["Energy saved (upper bound)", f"{f0(KWH)} kWh/year", "unnoticed 90 days (assumed)"],
+            ["Tariff", "0.333-0.391 TND/kWh", "STEG low voltage"],
+            ["Grid factor", "0.404-0.468 kg/kWh", "IFI 2019 / IEA 2023"],
+            ["Device cost", f"{f0(BREAK_EVEN)} TND", "top of the brief's range"],
+            ["Payback", f"{f1(PAYBACK_LO)}-{f1(PAYBACK_HI)} months", "energy only"]]
+    grid(s, MX, Inches(1.95), [Inches(4.2), Inches(3.0), CW - Inches(7.2)], rows, row_h=Inches(0.55))
+    text(s, MX, Inches(6.55), CW, Inches(0.5),
+         "Unnoticed 30 days gives a longer payback; 180 days a shorter one. Source: results/table_impact.csv.",
+         size=18, color=STEEL)
+    notes(s, f"""
+Backup for Q&A. The energy saving comes from catching a fouled condenser early. It is an August figure, so an upper bound, and it assumes fouling would go unnoticed 90 days a year. On energy alone the payback is at least about {f0(PAYBACK_LO)} months. The real case is one avoided stock loss worth {f0(BREAK_EVEN)} dinars.
+""")
+
+    # A4 BOM
+    s = appendix("A4", "Bill of materials: off-the-shelf parts, circuit untouched")
+    with open(ROOT / "docs" / "figures" / "bom.csv", encoding="utf-8") as fh:
+        bom = list(csv.DictReader(fh))
+    half = (len(bom) + 1) // 2
+    colw_ = (CW - Inches(0.5)) / 2
+    for c, part in enumerate((bom[:half], bom[half:])):
+        x = MX + c * (colw_ + Inches(0.5))
+        lines = [[(f"{r['qty']} × {r['part']}", {"bold": True}), (f"  {r['purpose'].split(' (')[0].split(';')[0]}", {"color": STEEL})]
+                 for r in part]
+        text(s, x, Inches(1.95), colw_, Inches(4.5), lines, size=18, space_after=7, line=1.0)
+    text(s, MX, Inches(6.55), CW, Inches(0.5),
+         "100-150 TND of parts (project brief). Full list with references: docs/figures/bom.csv.",
+         size=18, color=STEEL)
+    notes(s, """
+Backup for Q&A. Every part is off the shelf. Nothing touches the refrigerant circuit: the probes clamp onto pipes, the current clamp goes around the compressor cable, the mains sense is a USB charger. A qualified electrician installs the relay.
+""")
+
     prs.save(OUT)
     print(f"wrote {OUT} ({n} slides)")
 
