@@ -190,7 +190,7 @@ All figures (`fig0`-`fig9`) and tables are in [`results/`](results/).
 
 ![Electrical schematic of the ESP32 box](docs/figures/schematic.png)
 
-![Wokwi run of the firmware: serial monitor with the boot log and the first CSV row](docs/figures/wokwi_run.jpg)
+![Wokwi run of the firmware: the circuit and the serial monitor, with a power-cut event](docs/figures/wokwi_sim_wide.png)
 
 - Bill of materials: [`docs/figures/bom.csv`](docs/figures/bom.csv).
 - Pin-level views: [`docs/figures/wiring.html`](docs/figures/wiring.html).

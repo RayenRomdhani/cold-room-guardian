@@ -146,7 +146,7 @@ manager), and started in REAL mode. Observed:
   **Before a demo, flip `sw_door` once so the door reads closed.**
 - The simulator ran at about 40-100 % of real time.
 
-Screenshot: `docs/figures/wokwi_run.jpg`. Steps 3-9 below (sliders, events, no_cooling, MQTT
+Screenshots: `docs/figures/wokwi_run.jpg` (30 Nov, boot) and `docs/figures/wokwi_sim_wide.png` (1 Dec: door closed, current 3.3 A, then a `power_cut` event). Steps 3-9 below (sliders, events, no_cooling, MQTT
 payloads, TWIN mode) were not yet exercised.
 
 ## Manual check (Wokwi), remaining steps
@@ -183,4 +183,4 @@ payloads, TWIN mode) were not yet exercised.
       GPIOs). A wrong name shows as an unconnected wire;
     - that two Wokwi instances get different MQTT client ids (`esp_random()` in the simulator).
 
-Screenshot of the boot and first row: `docs/figures/wokwi_run.jpg`.
+Screenshots: `docs/figures/wokwi_run.jpg` and `docs/figures/wokwi_sim_wide.png`.

@@ -113,15 +113,15 @@ The team's original scripts were audited (12 issues) and rerun on one twin: the 
 
 ## 7. Validation
 
-Table 3 summarises what was checked and how. In Wokwi (30 Nov 2026, REAL mode) four checks passed: the sketch compiles and boots, the four probes are found in the right role order, MQTT connects (one drop and automatic reconnect seen), and the first CSV row is written (Fig. 2b). The front-end voltages are hand calculations at the twin's running current (mean 2.16 A, 95th percentile 2.40 A); the CircuitJS file has not been run. All other results come from the twin.
+Table 3 summarises what was checked and how. In Wokwi (REAL mode) the sketch compiles and boots, the four probes are found in role order, MQTT connects, and flipping the door, current and mains inputs gives the expected CSV rows and a `power_cut` event (Fig. 2b). The front-end voltages are hand calculations at the twin's running current (mean 2.16 A, 95th percentile 2.40 A); the CircuitJS file has not been run. All other results come from the twin.
 
 ::: table
 Table 3. Validation summary.
 widths: 3.9, 3.6, 7.3, 2.2
 | Claim | Method | Result | Status |
 |---|---|---|---|
-| Firmware runs, publishes | Wokwi, REAL mode | 4 checks passed; first CSV row written | Wokwi |
-| Events, relay, TWIN mode | Wokwi | not run | Not yet |
+| Firmware and events | Wokwi, REAL mode | boots, 4 probes, MQTT, rows, `power_cut` | Wokwi |
+| Relay delay, TWIN mode | Wokwi | not run | Not yet |
 | Front-end in ADC range | hand calculation | 0.97-2.33 V at 2.2-2.4 A; clips above 2.83 A | Hand calc. |
 | Faults detected (36 h) | 160 seeded runs | fouling, door, cut 40/40; leak 19/20 (12:00), 0/20 (00:00) | Twin |
 | False alarms | 70 normal days | 0 (95 % upper bound 0.30 per 7 days) | Twin |
