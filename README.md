@@ -2,7 +2,7 @@
 
 **A small box that watches a food cold room and tells the owner, in time, when the food or the machine is at risk.**
 
-[Report (PDF)](docs/report/report.pdf) · [Slides](docs/pitch/deck.pptx) · [User manual](docs/user_manual.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md)
+[Report (PDF)](docs/report/report.pdf) · [Slides](docs/pitch/deck.pptx) · [User manual](docs/user_manual.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md) · [All documentation](docs/README.md)
 
 Team 7ARA YAGHORT · TSYP14 IEEE IAS Technical Challenge
 
@@ -84,7 +84,7 @@ The full reading of every number, including where results are weak, is in the co
 
 ```
 python -m venv .venv
-.venv\Scriptsctivate            # Windows
+.venv\Scripts\activate          # Windows
 source .venv/bin/activate         # Linux and macOS
 pip install -r requirements.txt
 pip install -e .
@@ -100,6 +100,20 @@ jupyter nbconvert --to notebook --execute --output-dir build/try notebooks/cold_
 ```
 
 The live demo (web view, alert engine, Telegram bot) is described in [`dashboard/README.md`](dashboard/README.md). The ESP32 in Wokwi, fed by the digital twin, is described in [`firmware/README.md`](firmware/README.md).
+
+## Repository map
+
+| Folder | Content |
+|---|---|
+| [`src/`](src/README.md) | the `coldroom` Python package: twins, detection, safe time, alerts, impact |
+| [`scripts/`](scripts/README.md) | pipeline, README generator, MQTT twin publisher, report and schematic builders |
+| [`results/`](results/README.md) | generated figures, tables and key numbers |
+| [`notebooks/`](notebooks/README.md) | the analysis notebook, with outputs |
+| [`dashboard/`](dashboard/README.md) | live web view, analyst dashboard, alert engine, Telegram bot |
+| [`firmware/`](firmware/README.md) | ESP32 sketch, Wokwi circuit, CircuitJS analog front-end |
+| [`data/`](data/README.md) | literature dataset and curves, sample recordings |
+| [`docs/`](docs/README.md) | report, slides, manual, architecture, interface contract, audit, figures |
+| [`tests/`](tests/README.md) | pytest suite and frozen legacy references |
 
 ---
 

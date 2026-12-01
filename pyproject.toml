@@ -1,20 +1,54 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "coldroom"
-version = "0.2.0"
+version = "1.0.0"
 description = "Cold-Room Guardian: digital twin, fault detection and power-cut safe-time forecast for cold rooms"
-authors = [{ name = "Team 7ARA YAGHORT" }]
-license = { text = "MIT" }
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
+authors = [{ name = "Team 7ARA YAGHORT" }]
+keywords = [
+    "cold room",
+    "cold chain",
+    "digital twin",
+    "fault detection",
+    "food safety",
+    "HACCP",
+    "power cut",
+    "phase change material",
+    "ESP32",
+    "MQTT",
+    "IoT",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Manufacturing",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: System :: Monitoring",
+]
 dependencies = [
     "numpy>=2.3.5",
     "pandas>=2.3.3",
     "scikit-learn>=1.7.2",
     "scipy>=1.16.3",
 ]
+
+[project.urls]
+Homepage = "https://github.com/RayenRomdhani/cold-room-guardian"
+Repository = "https://github.com/RayenRomdhani/cold-room-guardian"
+Documentation = "https://github.com/RayenRomdhani/cold-room-guardian/tree/main/docs"
+Changelog = "https://github.com/RayenRomdhani/cold-room-guardian/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.11.2"]

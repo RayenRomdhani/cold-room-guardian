@@ -13,7 +13,7 @@ import requests
 
 from coldroom import alerts as calerts
 from coldroom import twin_v2
-from coldroom.config import ALERTS, SafeTimeConfig
+from coldroom.config import SafeTimeConfig
 from dashboard import analysis, state, telegram_bot
 from dashboard.alert_engine import AlertEngine
 

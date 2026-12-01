@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "Cold-Room Guardian: digital twin, fault detection and power-cut food safe-time forecast for walk-in cold rooms"
+authors:
+  - name: "Team 7ARA YAGHORT"
+version: 1.0.0
+date-released: "2026-12-01"
+license: MIT
+repository-code: "https://github.com/RayenRomdhani/cold-room-guardian"
+abstract: >-
+  Cold-Room Guardian is a low-cost monitoring device for small food cold rooms, developed for the
+  TSYP14 IEEE IAS Technical Challenge. An ESP32 box with temperature probes, a door contact, a mains
+  sensor and a current clamp watches the room without touching the refrigeration circuit. A
+  two-node digital twin of a walk-in room in a Tunis summer is used to evaluate rule-based fault
+  detection (dirty condenser, refrigerant leak, door left open, power cut), a forecast of the time
+  the food stays safe during a power cut, the effect of ice packs (phase change material) and a
+  staggered restart of the compressors. Alerts reach the owner by Telegram and on a live web view,
+  and the HACCP temperature log is kept automatically. The twin is checked against published
+  warming curves and walk-in room values.
+keywords:
+  - cold room
+  - cold chain
+  - food safety
+  - HACCP
+  - digital twin
+  - fault detection
+  - power cut
+  - phase change material
+  - ESP32
+  - MQTT
+  - IoT
+  - IEEE IAS
