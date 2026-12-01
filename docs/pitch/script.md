@@ -1,7 +1,7 @@
 # Cold-Room Guardian: pitch script
 
 TSYP14 IEEE IAS Technical Challenge. Team 7ARA YAGHORT.
-Deck: `docs/pitch/deck.pptx` (14 main slides + 4 appendix slides, built by
+Deck: `docs/pitch/deck.pptx` (13 main slides + 4 appendix slides, built by
 `python docs/pitch/build_deck.py`). The speaker notes in the deck hold the same text as this file.
 
 There is no live demo. Slide 8 plays a pre-recorded demo video of about 90 s
@@ -9,7 +9,8 @@ There is no live demo. Slide 8 plays a pre-recorded demo video of about 90 s
 
 ## Timing at a glance
 
-Spoken core 5:00, video 1:30, total 6:30. The last 30 s before 7:00 is margin.
+Spoken core about 4:55, video 1:30, total 6:25. The last 35 s before 7:00 is margin.
+The slides carry one visual and one or two short lines each; everything else is said, and is in the notes.
 
 | Slide | Content | Time |
 |---|---|---|
@@ -19,15 +20,14 @@ Spoken core 5:00, video 1:30, total 6:30. The last 30 s before 7:00 is margin.
 | 4 | State of the art and the gap | 1:15-1:40 |
 | 5 | Alternatives, A/B/C matrix | 1:40-2:05 |
 | 6 | Solution: sense, analyse, alert | 2:05-2:25 |
-| 7 | Wokwi evidence (simulation status, said once) | 2:25-2:40 |
+| 7 | Evidence: schematic and Wokwi (simulation status, said once) | 2:25-2:40 |
 | 8 | **Demo video**: 5 s intro, ~90 s video, 5 s after | 2:40-4:20 |
 | 9 | Detection and false alarms | 4:20-4:50 |
 | 10 | Safe time and forecast band | 4:50-5:15 |
 | 11 | Impact | 5:15-5:45 |
 | 12 | What is new: four differences from the closest patent | 5:45-6:05 |
-| 13 | Limits and path | 6:05-6:20 |
-| 14 | Close | 6:20-6:30 |
-| A1-A4 | Appendix for Q&A: detection table, forecast error, impact assumptions, BOM | Q&A only |
+| 13 | Close: next steps (limits) and the one line; stays up during Q&A | 6:05-6:25 |
+| 14-17 | Appendix A1-A4 for Q&A: detection table, forecast error, impact assumptions, BOM | Q&A only |
 
 The spoken core is about 760 words, about 150 words a minute. If a rehearsal runs long, cut the
 last sentence of slides 4 and 10 first.
@@ -91,13 +91,14 @@ which costs five to over twenty times more per kilowatt-hour stored.
 So this is the box. It senses: four temperature probes, a door contact, a mains sense and a current
 clamp on the compressor cable.
 It analyses: fault rules on the compressor cycles, the food safe-time forecast, and the HACCP log.
-And it alerts: a live web view, Telegram, and a relay that staggers the restart when the power
+And it alerts: this is what the owner sees on the phone during a cut. Plus Telegram, and a relay that staggers the restart when the power
 comes back. 100 to 150 dinars of parts, and the refrigerant circuit is never touched.
 
-### Slide 7, Wokwi (2:25-2:40)
+### Slide 7, Evidence (2:25-2:40)
 
-And this is not a drawing. The same firmware, with the same pins, compiles and runs on a simulated
-ESP32 in Wokwi: four probes, door and mains inputs, the current input, publishing over MQTT.
+And this is not a drawing. On the left, the front-end schematic, down to the pins. On the right,
+the same firmware running on a simulated ESP32 in Wokwi: it finds the four probes, connects over
+MQTT, and logs a power-cut row when the mains input drops.
 Our proof of concept is simulation only, from the sensors to the alerts. Here is what it does
 during a power cut.
 
@@ -154,19 +155,19 @@ Three, we learn the room from its own compressor cycles, so nobody has to config
 Four, we show a tested lower bound, and we say where it holds: 15 of 16 cuts without ice, 11 of 16
 with six kilograms.
 
-### Slide 13, Limits and path (6:05-6:20)
+### Slide 13, Close (6:05-6:25)
 
-Not proven yet: the twin is not calibrated on a real room, the night-time leak, and the 6 kilogram
-band. The path: a bench box with seeded faults and a food-simulant probe, margins refitted on
-measured cuts, a pilot in one SME cold room, then EN 12830 certification.
-
-### Slide 14, Close (6:20-6:30)
+What is not proven yet: the twin is not calibrated on a real room, the night-time leak, and the
+6 kilogram band. The path: a bench box with seeded faults and a food-simulant probe, margins
+refitted on measured cuts, a pilot in one SME cold room, then EN 12830 certification.
 
 Cold-Room Guardian: know how long the food is safe, without opening the door.
 Thank you; we are happy to take your questions.
 
+*Leave slide 13 on screen during Q&A.*
+
 ## Q&A
 
-Jump to the appendix with the slide number typed + Enter in Slide Show: 15 detection table
-(rules against Isolation Forest), 16 forecast error, 17 impact assumptions, 18 bill of materials.
+Jump to the appendix with the slide number typed + Enter in Slide Show: 14 detection table
+(rules against Isolation Forest), 15 forecast error, 16 impact assumptions, 17 bill of materials.
 Prepared answers: `docs/pitch/qa.md`.
