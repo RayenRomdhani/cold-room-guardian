@@ -3,9 +3,15 @@
 Usage (from the repository root):
 
     python scripts/build_report.py            # refresh references in report.md, write report.docx
-    python scripts/build_report.py --pdf      # also export report.pdf (needs Microsoft Word on Windows)
+    python scripts/build_report.py --pdf      # also export report_word.pdf (needs Microsoft Word on Windows)
 
-report.md is the master text. It uses a small Markdown subset:
+The submitted report.pdf is typeset from docs/report/report.tex (IEEE conference layout):
+
+    cd docs/report && tectonic report.tex
+
+report.tex and report.md carry the same text; edit both when the wording changes.
+
+report.md is the master text for report.docx. It uses a small Markdown subset:
 
 - ``# title`` (split at ": " into title and subtitle), ``## section``, ``### subsection``
 - ``::: kicker | authors | subtitle`` (title block), ``::: abstract | contributions | note | refnote | table``
@@ -45,7 +51,7 @@ from docx.shared import Cm, Pt, RGBColor, Twips
 ROOT = Path(__file__).resolve().parents[1]
 MD = ROOT / "docs" / "report" / "report.md"
 DOCX = ROOT / "docs" / "report" / "report.docx"
-PDF = ROOT / "docs" / "report" / "report.pdf"
+PDF = ROOT / "docs" / "report" / "report_word.pdf"
 #: Line under the title of report.md for GitHub readers only; not copied into the docx.
 PDF_LINK = "Formatted version with figures:"
 REF_MAP = ROOT / "data" / "literature" / "ref_map.csv"
@@ -723,7 +729,7 @@ def make_derived_figures() -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--pdf", action="store_true", help="also export report.pdf")
+    ap.add_argument("--pdf", action="store_true", help="also export report_word.pdf (the submitted report.pdf is built from report.tex)")
     args = ap.parse_args()
 
     make_derived_figures()
