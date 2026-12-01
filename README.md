@@ -2,7 +2,7 @@
 
 **A small box that watches a food cold room and tells the owner, in time, when the food or the machine is at risk.**
 
-[Report (PDF)](docs/report/report.pdf) · [Slides](docs/pitch/deck.pptx) · [User manual](docs/user_manual.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md) · [All documentation](docs/README.md)
+[Report (PDF)](docs/report/report.pdf) · [Slides](docs/pitch/deck.pptx) · [Demo video](docs/pitch/demo.mp4) · [User manual](docs/user_manual.md) · [Notebook](notebooks/cold_room_guardian.ipynb) · [Live demo](dashboard/README.md) · [Firmware](firmware/README.md) · [All documentation](docs/README.md)
 
 Team 7ARA YAGHORT · TSYP14 IEEE IAS Technical Challenge
 

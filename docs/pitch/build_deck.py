@@ -1,4 +1,7 @@
-"""Build the pitch deck docs/pitch/deck.pptx (Cold-Room Guardian, TSYP14 IEEE IAS challenge).
+"""Generator of the first pitch deck (Cold-Room Guardian, TSYP14 IEEE IAS challenge).
+
+The submitted deck, docs/pitch/deck.pptx, is the team's redesigned version and is not built by
+this script. This script writes docs/pitch/deck_generated.pptx so it can never overwrite it.
 
 Run from the project root:
     python docs/pitch/build_deck.py
@@ -26,7 +29,7 @@ from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(__file__).resolve().parent / "deck.pptx"
+OUT = Path(__file__).resolve().parent / "deck_generated.pptx"
 
 # ---------------------------------------------------------------- tokens (dashboard/web/app.css)
 FROST = RGBColor(0xF5, 0xF8, 0xFA)

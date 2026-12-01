@@ -43,10 +43,12 @@ episode, upper bound 0.28 per 7 days. That is at most about one false alarm in t
 in simulation.
 
 **6. What exactly did Wokwi prove?**
-In REAL mode on 30 Nov 2026 the sketch compiled and booted, found its four DS18B20 probes in the right
-order, connected to MQTT (with one drop and an automatic reconnect) and wrote its first CSV row. The
-event checks, relay timing and the twin-fed mode have not been run in Wokwi yet, and the front-end
-voltages are hand calculations (0.97-2.33 V at 2.2-2.4 A), not measurements.
+In REAL mode the sketch compiled and booted, found its four DS18B20 probes in the right order,
+connected to MQTT (with one drop and an automatic reconnect) and wrote a CSV row every 10 s. In the
+recorded run of 1 Dec 2026 (the first part of `docs/pitch/demo.mp4`) flipping the inputs gave the
+`door_open`, `power_back`, `door_alarm` and `power_cut` events, and the relay closed only after the
+3 min anti-short-cycle delay. The twin-fed (TWIN) mode has not been run in Wokwi yet, and the
+front-end voltages are hand calculations (0.97-2.33 V at 2.2-2.4 A), not measurements.
 
 ## Design choices
 

@@ -1,5 +1,8 @@
 # Demo video: shot list
 
+Status: recorded on 1 Dec 2026 and edited to 94 s, no sound: [`demo.mp4`](demo.mp4), also embedded
+on slide 8 of the deck. This file is kept as the recording plan.
+
 The pitch plays this video on slide 8 of `docs/pitch/deck.pptx`. Target length **≈90 s**
 (hard limit 1:40). It shows one power cut from the owner's side:
 power cut → food safe-until countdown → Telegram alert → power back.

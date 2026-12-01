@@ -19,3 +19,4 @@ data/literature/groupe3_dataset.csv -text
 data/samples/*.csv -text
 docs/figures/schematic.svg -text
 notebooks/cold_room_guardian.ipynb -text
+*.mp4 binary

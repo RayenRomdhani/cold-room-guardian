@@ -5,8 +5,9 @@
 | Document | Content |
 |---|---|
 | [Technical report (PDF)](report/report.pdf) | the full Phase 2 report; also as [Word](report/report.docx) and [Markdown](report/report.md) |
-| [Pitch slides](pitch/deck.pptx) | the pitch deck ([slide images](pitch/render/), built by [`build_deck.py`](pitch/build_deck.py)) |
-| [Pitch script](pitch/script.md) | speaker script with timing and live-demo cues |
+| [Pitch slides](pitch/deck.pptx) | the pitch deck, demo video embedded on slide 8 ([slide images](pitch/render/)) |
+| [Demo video](pitch/demo.mp4) | 94 s, no sound: the ESP32 in Wokwi, then a power cut on the live web view and in Telegram |
+| [Pitch script](pitch/script.md) | speaker script with timing, the same text as the deck's speaker notes |
 | [Jury Q&A](pitch/qa.md) | short answers to the hardest jury questions |
 | [User manual](user_manual.md) | for the owner, the installer and the demo operator |
 
